@@ -55,14 +55,19 @@ def issues(results) -> list[dict]:
     return found
 
 
+def message(issue: dict) -> str:
+    """The issue's text, without the codes it lists, so one kind of issue counts as one message."""
+    text = issue.get("diagnostics") or issue.get("details", {}).get("text") or "(no message)"
+    return text.split(" (codes = ")[0]
+
+
 def report(results: dict) -> tuple[bool, str]:
     found = issues(results)
     by_severity = Counter(i.get("severity", "?") for i in found)
     lines = ["## FHIR validation (US Core)", "",
              "| Severity | Count |", "|---|---|"] + [f"| {s} | {n} |" for s, n in sorted(by_severity.items())]
     for severity in ("fatal", "error", "warning"):
-        messages = Counter(i.get("diagnostics") or json.dumps(i.get("details", {})) for i in found
-                           if i.get("severity") == severity)
+        messages = Counter(message(i) for i in found if i.get("severity") == severity)
         if messages:
             lines += ["", f"### {severity.title()}s by message", "", "| Count | Message |", "|---|---|"]
             lines += [f"| {n} | {m[:300].replace('|', '/')} |" for m, n in messages.most_common(40)]

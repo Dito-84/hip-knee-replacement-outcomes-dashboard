@@ -38,3 +38,12 @@ def test_sample_covers_every_branch_and_passes_the_guard(tmp_path):
     assert any("encounter" not in c for c in conditions)                          # no readmission
     assert any("identifier" in e.get("serviceProvider", {}) for e in encounters)  # another hospital
     assert any(e["status"] == "unknown" for e in encounters)                       # readmissions
+
+
+def test_messages_that_differ_only_by_code_count_together():
+    oo = {"resourceType": "OperationOutcome", "issue": [
+        {"severity": "warning", "details": {"text": "Not in value set X (codes = a#1)"}},
+        {"severity": "warning", "details": {"text": "Not in value set X (codes = a#2)"}},
+        {"severity": "warning"}]}
+    ok, text = fv.report(oo)
+    assert ok and "| 2 | Not in value set X |" in text and "(no message)" in text

@@ -12,18 +12,20 @@ An interactive dashboard of complications, complication readmissions and length 
 
 - **What it is:** a rebuild, in Python, of a hospital quality dashboard I built during an internship. It covers complications, readmissions and length of stay after hip and knee replacement, measured against the CMS complication measure.
 - **What the rebuild found:** six issues in the original measures, including counting records instead of surgeries, which overstated the complication rate. Each now has a test. The **[case study](docs/case-study.md)** tells the story, including how much data a hospital comparison actually needs to detect a difference, and the AWS architecture decisions behind the data check and authenticated uploads, with their trade-offs and costs. The **[Well-Architected review](docs/well-architected.md)** goes through all six pillars, including what the first deploy taught me and a known trade-off I chose to phase.
-- **How it's built:** every measure is computed ahead of time by a tested Python package (more than 200 tests plus a slow simulation check, a 90% coverage gate in CI, pinned dependencies, linted with ruff; the AWS code has its own test suite). The page is one HTML file with a Content-Security-Policy and an integrity-checked chart library, deployed to GitHub Pages and to AWS (S3 + CloudFront, defined in CDK, deployed through OIDC, security-checked by cdk-nag).
+- **How it's built:** every measure is computed ahead of time by a tested Python package (more than 300 tests plus a slow simulation check, a 90% coverage gate in CI, pinned dependencies, linted with ruff; the AWS code has its own test suite). The page is one HTML file with a Content-Security-Policy and an integrity-checked chart library, deployed to GitHub Pages and to AWS (S3 + CloudFront, defined in CDK, deployed through OIDC, security-checked by cdk-nag).
+- **Interoperability:** the same surgeries also as FHIR R4 (the Bulk Data format health records export), with no errors against US Core from the official HL7 validator. Read back, they give the same dashboard through the same code. The **[FHIR design note](docs/fhir-design.md)** has the mapping, the decisions and the proof.
 - **How it treats data:** synthetic data only in public. Real builds can only be written to a git-ignored folder, every build stops on data errors, and small counts can be hidden to meet the CMS rule.
 
 ![Dashboard screenshot](docs/dashboard.png)
 
-## For reviewers: a five-minute tour
+## For reviewers: a six-minute tour
 
 1. **[The live dashboard](https://dito-84.github.io/hip-knee-replacement-outcomes-dashboard/)** (1 minute). Switch to one hospital, then to knee only. Every rate carries an interval, and hospitals are compared on a funnel plot rather than ranked, because at about 3% a real difference takes thousands of surgeries to detect.
 2. **[How the measures are counted](#how-the-measures-are-counted)** and the **[measure crosswalk](docs/measure-crosswalk.md)** (1 minute): what the rebuild found in the original measures, and each measure against its public CMS definition. Every fix has a test with a small made-up case where the right answer is known, as in [`tests/test_original_formula_errors.py`](tests/test_original_formula_errors.py) and [`tests/test_messy_exports.py`](tests/test_messy_exports.py).
 3. **The two diagrams below** (1 minute): how a change reaches production, and what runs on AWS.
 4. **[The deploy pipeline](.github/workflows/deploy-stack.yml)** (1 minute): no stored AWS keys, an approval gate, a change set checked by a [replacement guard](scripts/check_change_set.py) before it runs, and a [smoke test](scripts/smoke_upload.py) against the live stack after. A pull request that changes the stacks gets its template diff as a comment, scrubbed of account IDs ([example](https://github.com/Dito-84/hip-knee-replacement-outcomes-dashboard/pull/45)).
 5. **[The Well-Architected review](docs/well-architected.md)** (1 minute): the design against all six pillars, the incidents and what each taught, and the trade-off I chose to phase rather than rush.
+6. **[The FHIR design note](docs/fhir-design.md)** (1 minute): the design was written before the code; skim its rules, then "What the tests prove". The dashboard comes out the same from the CSV and from FHIR, and the note lists what was deliberately not built.
 
 The upload demo is by invitation, with a personal, time-limited account: ask me for one.
 
@@ -76,6 +78,7 @@ All of it costs about **$1 a month** at demo volume, nearly all of it the KMS ke
 | Presigned POST | Presigned PUT | S3 itself enforces the 5 MB limit and the exact key | A form upload instead of a plain PUT |
 | Change sets with a replacement guard, behind an approval | `cdk deploy` | See exactly what CloudFormation will do before it runs | CDK's bootstrap still gives CloudFormation admin rights; scoping it is phased ([why](docs/well-architected.md)) |
 | Drift alerts gated on adjusted p < 0.01 | A PSI threshold alone | Sparse columns crossed PSI 0.25 by chance | Less sensitive on very small batches |
+| FHIR as a second input, read back to the same records | A separate FHIR pipeline, or AWS HealthLake | One measure path, so the dashboard is provably the same from either input; files cost pennies, an always-on HealthLake data store about $194 a month | Four project extensions and project code systems: less portable, and the validator warns about them |
 | A customer managed KMS key for the alert topic | The AWS managed `alias/aws/sns` key | CloudWatch alarms can't publish to a topic using that key | About $1 a month, nearly the whole bill |
 
 ## How the dashboard is built
@@ -142,14 +145,17 @@ The rates are observed, not risk-standardized like the published CMS RSCR, which
 | `outcomes/stats.py` | Statistical helpers: Wilson and Poisson intervals, odds ratios, Mantel-Haenszel |
 | `outcomes/sql/`, `outcomes/sql_measures.py` | The headline measures again in SQL (SQLite): stays, KPIs, year trend, hospitals, rate by type; tested against the Python measures |
 | `outcomes/synthetic.py` | Generates the synthetic dataset (seeded, reproducible), with a `Synthetic Marker` column on every row |
-| `outcomes/synthetic_guard.py` | Refuses files that aren't marked synthetic data: used by CI and the AWS data check |
+| `outcomes/synthetic_guard.py` | Refuses files that aren't marked synthetic data, CSV or FHIR: used by CI and the AWS data check |
+| `outcomes/fhir_export.py`, `outcomes/fhir.py` | The surgeries written as FHIR R4 in the Bulk Data layout, and read back into the same records the CSV loader returns |
+| `scripts/fhir_validation.py` | Prepares a sample for the HL7 validator (US Core) in CI and judges its results |
 | `dashboard/template.html` | The dashboard page (Plotly.js), filled with precomputed data at build time |
 | `build.py` | Builds a single self-contained `index.html` |
-| `tests/` | pytest suite, one file per area: loading, messy exports, measures, original-formula errors, comparisons, statistics (including simulated interval coverage), suppression, SQL measures, build, synthetic data and its guard, quality checks, the upload page |
+| `tests/` | pytest suite, one file per area: loading, messy exports, measures, original-formula errors, comparisons, statistics (including simulated interval coverage), suppression, SQL measures, FHIR export and read-back, build, synthetic data and its guard, quality checks, the upload page |
 | `docs/measure-crosswalk.md` | Each measure against its CMS definition and Python implementation |
 | `docs/case-study.md` | The analytical story: what the rebuild found, how the methods were checked, how much data a comparison needs, and the AWS architecture decisions |
 | `docs/well-architected.md` | The AWS side against the six Well-Architected pillars: what's in place, trade-offs, lessons, next steps |
 | `docs/glossary.md` | Plain-language definitions of every term on the dashboard |
+| `docs/fhir-design.md` | The FHIR mapping and decisions, written before the code, with what the tests prove and what wasn't built |
 | `outcomes/suppression.py` | Optional small-cell suppression (counts of 1 to 10) for builds that will be shared |
 | `outcomes/quality.py`, `scripts/check_data.py` | Data-quality checks to run on a real export before building |
 | `scripts/check_no_real_data.py` | CI check that fails if any spreadsheet or non-synthetic data file is committed, or any CSV lacks the synthetic marker |
@@ -165,6 +171,13 @@ open _site/index.html     # macOS; on Linux, xdg-open
 ```
 
 For development, `pip install -r requirements-dev.txt`, then `ruff check .` and `pytest --cov` (CI fails below 90% coverage). `pytest -m slow --no-cov` runs the slower end-to-end check of interval coverage across 30 generated datasets (about 20 seconds); CI runs it too. Regenerate the synthetic data with `python -m outcomes.synthetic`.
+
+To build the same dashboard from FHIR instead (the output must go outside the repository or in `private/`, like any input other than the synthetic CSV):
+
+```bash
+python -m outcomes.fhir_export fhir-out        # the synthetic data as Bulk Data NDJSON, plus a manifest
+python build.py --fhir fhir-out --out private/fhir-site
+```
 
 Dependencies are pinned in `requirements.txt` and `requirements-dev.txt`, generated from `pyproject.toml` with `uv pip compile` (the command is at the top of each file). Dependabot proposes updates monthly, and CI tests them before anything is merged.
 
@@ -241,7 +254,7 @@ It includes least-privilege IAM, automated cdk-nag security checks in CI, and a 
 
 ## Built with
 
-Python (pandas, NumPy, SciPy), Plotly.js, pytest, ruff, uv, GitHub Actions and GitHub Pages; on AWS, CDK, CloudFormation, S3, CloudFront, Lambda, API Gateway, Cognito, DynamoDB, SQS, SNS, KMS, CloudWatch, EventBridge and IAM (OIDC).
+Python (pandas, NumPy, SciPy), SQLite, Plotly.js, pytest, ruff, uv, GitHub Actions and GitHub Pages; FHIR R4 (Bulk Data, US Core 9.0.0, the HL7 validator); on AWS, CDK, CloudFormation, S3, CloudFront, Lambda, API Gateway, Cognito, DynamoDB, SQS, SNS, KMS, CloudWatch, EventBridge and IAM (OIDC).
 
 ## License
 

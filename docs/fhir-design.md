@@ -64,7 +64,7 @@ Encounters use the inpatient class and a `type` from the project's own code syst
 
 ## Decisions and why
 
-**Procedure codes: CPT 27447 (TKA) and 27130 (THA).** They're the standard codes for these procedures and they don't encode laterality, which the data doesn't have. ICD-10-PCS, which the CMS measure uses on inpatient claims to select its cohort, does encode left vs right, so using it would mean making up a side for every surgery (rule 3). The crosswalk says that the CMS cohort is selected with ICD-10-PCS. CPT descriptors are licensed by the AMA, so `display` is left out and the codes appear without their official text.
+**Procedure codes: CPT 27447 (TKA) and 27130 (THA).** They're the standard codes for these procedures and they don't encode laterality, which the data doesn't have. ICD-10-PCS, which the CMS measure uses on inpatient claims to select its cohort, does encode left vs right, so using it would mean making up a side for every surgery (rule 3). When the reader is built, the measure crosswalk gets a FHIR column that says this too. CPT descriptors are licensed by the AMA, so `display` is left out and the codes appear without their official text.
 
 **Complication codes: the project's own code system.** The data names the measure's outcome types (AMI, pneumonia, and so on), not diagnoses. Mapping them to ICD-10-CM or SNOMED CT would mean choosing a specific diagnosis the data doesn't record. US Core binds `Condition.code` extensibly, so the validator should report a warning here rather than an error. The warning is expected and is recorded, not suppressed.
 

@@ -274,7 +274,8 @@ def changed(resources, rid, **fields):
               encounter("r1", "q", kind=fx.READMISSION, period={"start": "2020-03-10"}),
               condition("c1", "p", "e1", where="r1"), condition("c2", "q", "e2", where="r1")],
     base() + [encounter("r1", "p", kind=fx.READMISSION, period={"start": "2020-03-10"},
-                        provider=None) | {"serviceProvider": {"identifier": {"system": guard.PROVIDER_ID_SYSTEM, "value": 1}}},
+                        provider=None)
+              | {"serviceProvider": {"identifier": {"system": guard.PROVIDER_ID_SYSTEM, "value": 1}}},
               condition("c1", "p", "e1", where="r1")],
     changed(base(), "p", deceasedBoolean=True) + [condition("c1", "p", "e1", code="death",
                                                              onsetDateTime="2020-03-10")],

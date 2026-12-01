@@ -135,6 +135,9 @@ def without_tag(r):
     (lambda b: [{**b[0], "identifier": [{"system": "http://example.org/ccn", "value": "1"}]}],
      guard.NON_FICTIONAL_ORGANIZATION),
     (lambda b: [resource("Organization")], guard.NON_FICTIONAL_ORGANIZATION),
+    (lambda b: [{**b[3], "identifier": [{"system": "urn:oid:1.2.3", "value": "V123"}]}],
+     guard.FOREIGN_IDENTIFIER),
+    (lambda b: [{**b[3], "identifier": [{"system": f"{guard.FHIR_BASE}/sid/encounter", "value": "e1"}]}], None),
     # Free text, where real exports carry names
     (lambda b: [{**b[3], "text": {"status": "generated", "div": "<div>Ann Smith</div>"}}], guard.FREE_TEXT),
     (lambda b: [{**b[5], "note": [{"text": "seen by Dr. Jones"}]}], guard.FREE_TEXT),
@@ -154,6 +157,7 @@ def test_untagged_or_real_looking_resources_are_refused(tmp_path, change, reason
     ('{"resourceType": "Patient"', guard.UNREADABLE_JSON),
     ("[1, 2]", guard.UNREADABLE_JSON),
     ('"Patient"', guard.UNREADABLE_JSON),
+    ('{"resourceType": "Condition", "x": NaN}', guard.UNREADABLE_JSON),
     ("[" * 5000 + "]" * 5000, guard.UNREADABLE_JSON),   # deep enough to exhaust the parser: caught, refused
     (json.dumps(resource("Condition", deep=[[[[[[[[[[[[["x"]]]]]]]]]]]]])), guard.TOO_DEEP),
     ("x" * (guard.MAX_LINE_BYTES + 1), guard.LINE_TOO_LONG),

@@ -96,6 +96,7 @@ NOT_ALLOWED_TYPE = "a resource type the synthetic dataset doesn't use"
 RESOURCE_WITHOUT_TAG = "a resource without the synthetic tag"
 PATIENT_WITH_NAME = "a patient with a name"
 FOREIGN_PATIENT_ID = "a patient identifier from outside the synthetic dataset"
+FOREIGN_IDENTIFIER = "an identifier from outside the synthetic dataset"
 NON_FICTIONAL_ORGANIZATION = "an organization that is not one of the synthetic dataset's fictional hospitals"
 FREE_TEXT = "free text the synthetic dataset doesn't use (a narrative, a note or a reference display)"
 
@@ -164,6 +165,10 @@ def _organization_problem(org: dict) -> str | None:
     return None
 
 
+def _refuse_constant(name):
+    raise ValueError("NaN and Infinity aren't JSON")   # json.loads accepts them by default
+
+
 def check_resource(resource) -> str | None:
     """None if one parsed resource passes, else the reason it doesn't."""
     if not isinstance(resource, dict):
@@ -181,6 +186,10 @@ def check_resource(resource) -> str | None:
         return _patient_problem(resource)
     if kind == "Organization":
         return _organization_problem(resource)
+    # Visit numbers and the like: any other identifier must be one of the project's own
+    if any(not (isinstance(system, str) and system.startswith(f"{FHIR_BASE}/sid/"))
+           for system in _identifier_systems(resource)):
+        return FOREIGN_IDENTIFIER
     return None
 
 
@@ -202,7 +211,7 @@ def check_ndjson_lines(lines: Iterable[bytes | str]) -> str | None:
         if not text.strip():
             continue
         try:
-            resource = json.loads(text)
+            resource = json.loads(text, parse_constant=_refuse_constant)
         except (ValueError, RecursionError):   # never the message: it can quote the line
             return UNREADABLE_JSON
         reason = check_resource(resource)

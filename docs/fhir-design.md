@@ -85,9 +85,17 @@ Resources are checked against US Core with the official HL7 validator, in CI onl
 
 ## Telling it apart from real data
 
-- Every resource carries `meta.tag` with the project's code system and the code `synthetic`. The guard refuses a file if any resource lacks it, and refuses names other than the fictional hospitals.
-- Patients have no names, addresses, telecom or real-world identifiers.
-- The guard reads NDJSON with Python's standard library only, line by line, with a line-length limit, and refuses anything that doesn't parse, using fixed-text reasons that never quote the file.
+The guard (`synthetic_guard.check_ndjson`, PR #50) is the net for the realistic accident: a real export uploaded or committed in place of the synthetic one. CI runs it on every committed `.ndjson` file. A file passes only if every resource meets all of these:
+
+- It carries `meta.tag` with the project's code system (`…/fhir/CodeSystem/data-origin`) and the code `synthetic`.
+- It's one of the five resource types the dataset uses.
+- Its identifiers, if any, use the project's own systems (`…/fhir/sid/…`), never a hospital's or CMS's.
+- It has no narrative (`text`), no `note` and no `display` on a reference, which is where real exports put names.
+- A Patient has no name beyond the data-absent placeholder. An Organization is one of the fictional hospitals, or a readmitting provider with only a project identifier.
+
+The guard uses Python's standard library only, reads line by line with a 64 KB line limit and a nesting limit, and refuses anything that doesn't parse, using fixed-text reasons that never quote the file. Like the CSV marker, it catches accidents, not intent: anyone could add the tag to a real file on purpose.
+
+`Encounter.id` and `Patient.id` are generated from birth date and stay dates. That's fine for synthetic data, and it's one more reason the FHIR path must never carry real data: on a real file, those ids could be worked back to the dates by trying every combination.
 
 ## Open, decided later
 

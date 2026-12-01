@@ -12,7 +12,7 @@ An interactive dashboard of complications, complication readmissions and length 
 
 - **What it is:** a rebuild, in Python, of a hospital quality dashboard I built during an internship. It covers complications, readmissions and length of stay after hip and knee replacement, measured against the CMS complication measure.
 - **What the rebuild found:** six issues in the original measures, including counting records instead of surgeries, which overstated the complication rate. Each now has a test. The **[case study](docs/case-study.md)** tells the story, including how much data a hospital comparison actually needs to detect a difference, and the AWS architecture decisions behind the data check and authenticated uploads, with their trade-offs and costs. The **[Well-Architected review](docs/well-architected.md)** goes through all six pillars, including what the first deploy taught me and a known trade-off I chose to phase.
-- **How it's built:** every measure is computed ahead of time by a tested Python package (more than 100 tests plus a slow simulation check, a 90% coverage gate in CI, pinned dependencies, linted with ruff; the AWS code has its own test suite). The page is one HTML file with a Content-Security-Policy and an integrity-checked chart library, deployed to GitHub Pages and to AWS (S3 + CloudFront, defined in CDK, deployed through OIDC, security-checked by cdk-nag).
+- **How it's built:** every measure is computed ahead of time by a tested Python package (more than 200 tests plus a slow simulation check, a 90% coverage gate in CI, pinned dependencies, linted with ruff; the AWS code has its own test suite). The page is one HTML file with a Content-Security-Policy and an integrity-checked chart library, deployed to GitHub Pages and to AWS (S3 + CloudFront, defined in CDK, deployed through OIDC, security-checked by cdk-nag).
 - **How it treats data:** synthetic data only in public. Real builds can only be written to a git-ignored folder, every build stops on data errors, and small counts can be hidden to meet the CMS rule.
 
 ![Dashboard screenshot](docs/dashboard.png)
@@ -32,8 +32,8 @@ The upload demo is by invitation, with a personal, time-limited account: ask me 
 Every change goes through a pull request, CI, and a squash-merge into a protected `main`. The website deploys at once; a change to the AWS stack waits for my approval, then runs as a CloudFormation change set that a guard checks before anything changes.
 
 ```mermaid
-flowchart LR
-    pr[Pull request] --> ci{"CI: tests, cdk synth<br/>+ cdk-nag, stack diff<br/>posted on the PR"}
+flowchart TB
+    pr[Pull request] --> ci["CI: tests, cdk synth + cdk-nag,<br/>stack diff posted on the PR"]
     ci -- "squash-merge<br/>(protected main)" --> main[main]
     main -- "OIDC · deploys at once" --> site["Website:<br/>GitHub Pages, S3 + CloudFront"]
     main -- "OIDC · waits for approval<br/>in production" --> cs["Change set +<br/>replacement guard"]
@@ -81,7 +81,7 @@ All of it costs about **$1 a month** at demo volume, nearly all of it the KMS ke
 ## How the dashboard is built
 
 ```mermaid
-flowchart LR
+flowchart TB
     data[(Discharge file)] --> load[Load and clean]
     load --> checks{Data-quality<br/>checks}
     checks -- error --> stop([Build stops])
@@ -145,7 +145,7 @@ The rates are observed, not risk-standardized like the published CMS RSCR, which
 | `outcomes/synthetic_guard.py` | Refuses files that aren't marked synthetic data: used by CI and the AWS data check |
 | `dashboard/template.html` | The dashboard page (Plotly.js), filled with precomputed data at build time |
 | `build.py` | Builds a single self-contained `index.html` |
-| `tests/` | pytest suite, one file per area: loading, measures, original-formula errors, comparisons, statistics (including simulated interval coverage), suppression, build, synthetic data, quality checks |
+| `tests/` | pytest suite, one file per area: loading, messy exports, measures, original-formula errors, comparisons, statistics (including simulated interval coverage), suppression, SQL measures, build, synthetic data and its guard, quality checks, the upload page |
 | `docs/measure-crosswalk.md` | Each measure against its CMS definition and Python implementation |
 | `docs/case-study.md` | The analytical story: what the rebuild found, how the methods were checked, how much data a comparison needs, and the AWS architecture decisions |
 | `docs/well-architected.md` | The AWS side against the six Well-Architected pillars: what's in place, trade-offs, lessons, next steps |
@@ -161,7 +161,7 @@ The rates are observed, not risk-standardized like the published CMS RSCR, which
 ```bash
 pip install -r requirements.txt
 python build.py            # builds _site/index.html from the synthetic data
-open _site/index.html
+open _site/index.html     # macOS; on Linux, xdg-open
 ```
 
 For development, `pip install -r requirements-dev.txt`, then `ruff check .` and `pytest --cov` (CI fails below 90% coverage). `pytest -m slow --no-cov` runs the slower end-to-end check of interval coverage across 30 generated datasets (about 20 seconds); CI runs it too. Regenerate the synthetic data with `python -m outcomes.synthetic`.
@@ -175,8 +175,8 @@ The headline measures are also written in SQL, in [`outcomes/sql/`](outcomes/sql
 | File | What it shows |
 |---|---|
 | [`schema.sql`](outcomes/sql/schema.sql) | The cleaned records, with CHECK constraints so a malformed date or flag can't load |
-| [`stays.sql`](outcomes/sql/stays.sql) | Correction 1: records collapsed to one row per surgery with `GROUP BY`, age at admission, readmission days |
-| [`filter.sql`](outcomes/sql/filter.sql) | One filtered set of stays, so every numerator and denominator agree (corrections 3 and 4) |
+| [`stays.sql`](outcomes/sql/stays.sql) | Records collapsed to one row per surgery with `GROUP BY` (issue 1 above), age at admission, readmission days |
+| [`filter.sql`](outcomes/sql/filter.sql) | One filtered set of stays, so every numerator and denominator agree: the knee-denominator and adjusted-mortality errors can't happen |
 | [`kpis.sql`](outcomes/sql/kpis.sql) | Surgeries, complication rate, 30-day complication readmission, mortality, length of stay |
 | [`by_year.sql`](outcomes/sql/by_year.sql) | Rate by year, with the change from the year before (`LAG`) |
 | [`by_hospital.sql`](outcomes/sql/by_hospital.sql) | Volume, rate, share and rank by hospital (window functions), with `HAVING` for a minimum cell size |
@@ -228,7 +228,7 @@ With [dstoolkit](https://github.com/Dito-84/dstoolkit) installed (`pip install -
 ## AWS hosting
 
 [`infra/`](infra/README.md) defines the [AWS version of this site](https://d12lu6oeqxy46k.cloudfront.net) in AWS CDK (Python):
-- A private S3 bucket served through CloudFront, deployed from GitHub Actions through OIDC, so no AWS keys are stored in GitHub.
+- A private S3 bucket served through CloudFront.
 - Deployed from CI: GitHub OIDC roles with no stored keys, an approval gate in a `production` environment, a CloudFormation change set checked by a replacement guard, and a smoke test of the live stack after every deploy. The CI roles live in a second stack that only I deploy, by hand.
 - An S3-triggered Lambda that runs the data-quality checks on an uploaded file, checks it for drift against a read-only reference snapshot (type changes, distribution shift, more blanks, new codes, added or removed columns), and emails a counts-only summary. CloudWatch alarms and a dead-letter queue make sure a failed check is reported rather than silent. A synthetic-only guard rejects and deletes any file without the synthetic marker.
 - Authenticated uploads for invited reviewers: Cognito sign-in (admin-created, time-limited accounts), an API Gateway HTTP API with a JWT authorizer that issues presigned S3 POSTs, daily upload limits in DynamoDB, and a page that shows the check's counts-only result. Four sample batches show each outcome. Real patient data is never uploaded, and the page and the Lambda both refuse files that aren't marked synthetic. Expired accounts are deleted automatically a week after they end.

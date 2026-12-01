@@ -33,7 +33,7 @@ Every change goes through a pull request, CI, and a squash-merge into a protecte
 
 ```mermaid
 flowchart TB
-    pr[Pull request] --> ci{"CI: tests, cdk synth<br/>+ cdk-nag, stack diff<br/>posted on the PR"}
+    pr[Pull request] --> ci["CI: tests, cdk synth + cdk-nag,<br/>stack diff posted on the PR"]
     ci -- "squash-merge<br/>(protected main)" --> main[main]
     main -- "OIDC · deploys at once" --> site["Website:<br/>GitHub Pages, S3 + CloudFront"]
     main -- "OIDC · waits for approval<br/>in production" --> cs["Change set +<br/>replacement guard"]

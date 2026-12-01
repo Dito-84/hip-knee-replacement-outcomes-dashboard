@@ -58,6 +58,7 @@ Using an escape hatch means writing down why, in the pull request or the commit.
   - **Reviewers never become AWS principals.** Cognito issues them JWTs that one API accepts. Accounts are created by me only, expire on an immutable date, and get 30-minute tokens. The expiry is checked at sign-in and again whenever tokens are issued, so a refresh token can't outlive the account; the page discards it anyway.
 - **Data protection**
   - **Real patient data is never uploaded, and that rule is enforced.** A synthetic-only guard runs first on every file and deletes anything without the marker. The upload page runs the same rules in the browser, so a wrong file never leaves the laptop. The README says plainly that this catches accidents, not intent.
+  - **FHIR files get the same treatment.** Every committed `.ndjson` file must pass an NDJSON version of the guard: the synthetic tag on every resource, no patient names, the project's own identifier systems only, and no free text where real exports carry names. The FHIR reader runs the guard first, so that path can only ever read synthetic data. ([FHIR design note](fhir-design.md))
   - **Encryption and transport:** every bucket blocks public access, encrypts at rest and refuses plain HTTP. The alert topic uses a customer managed KMS key.
   - **Nothing from a file is shown, emailed or logged:** only counts, column names and check names. Unexpected errors are reported by their type only, because an exception message can quote a cell. Tests check this for refused files, drifted files and crashes.
   - **Deletion means deletion.** The intake bucket is deliberately unversioned, because in a versioned bucket a delete only adds a marker and the refused file would still be stored.
@@ -143,7 +144,7 @@ Multi-Region would cost more than it protects for a portfolio site.
 - **Log retention:** one month.
 - **CloudFront** uses its cheapest price class. ARM64 Lambda costs about 20% less than x86.
 - **A $5 budget** emails at 80% of actual spend and at 100% of forecast spend.
-- **Decisions made on cost:** no WAF (more than the whole budget), no NAT gateway or VPC (nothing needs one).
+- **Decisions made on cost:** no WAF (more than the whole budget), no NAT gateway or VPC (nothing needs one), and FHIR data kept as Bulk NDJSON files rather than in an always-on AWS HealthLake data store ($0.27 an hour, about $194 a month).
 
 **Estimate.** About $1 a month at demo volume, nearly all of it the KMS key. The site, the data check, uploads, alarms and the CI pipeline fit within free tiers or cost fractions of a cent. GitHub Actions minutes are free for public repositories.
 

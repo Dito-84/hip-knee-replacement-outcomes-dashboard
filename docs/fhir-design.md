@@ -117,6 +117,17 @@ The guard uses Python's standard library only, reads line by line with a 64 KB l
 - **A server-style export reads the same:** each resource type split across several files with other names, in another order, with `meta.versionId` and `lastUpdated` added.
 - **Every refusal has a made-up case** (62 of them across the writer and the reader), and one patient with two stays counts as two surgeries.
 
+## Where FHIR data would live
+
+| | NDJSON files in S3 (this project) | AWS HealthLake | A self-hosted HAPI FHIR server (ECS) |
+|---|---|---|---|
+| Cost | Pennies on a stack that costs about $1 a month | $0.27 an hour per data store, about $194 a month always on ([pricing](https://aws.amazon.com/healthlake/pricing/)) | Tens of dollars a month for a container, a load balancer, a database and a public IP; not priced in detail |
+| What you get | Bulk-format files, read by the same code as the CSV | A managed FHIR API with search, `$export` and SMART on FHIR; HIPAA-eligible | A FHIR server you control and can customize |
+| What you run | Nothing new | Nothing: it's managed | Patching, backups, a database, and a public endpoint with no authentication by default |
+| Choose it when | The work is batch analytics on exports, as here | Several systems need a live FHIR API | You need server behavior HealthLake doesn't offer |
+
+Files in S3 fit this project: it reads exports and computes measures, nothing queries a FHIR API, and an always-on data store would cost far more than everything else combined.
+
 ## Not built, and what each would need
 
 Each was designed for, so adding it means wiring, not redesign. Each was left out to keep the build small and the AWS attack surface unchanged.

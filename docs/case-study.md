@@ -118,6 +118,18 @@ A slower test runs the whole pipeline on 30 generated datasets and checks each h
 
 The hospital chart is a **funnel plot**: each hospital's rate against its number of surgeries, with control limits around the rate for all hospitals combined. It's the standard way to compare providers in healthcare quality work. The limits are exact binomial limits rather than the usual normal approximation, which is poor at a 3% rate. At about 660 surgeries, Hospital A's size, the 95% limits run from about 1.9% to 4.5%. A's observed 3.5% sits well inside, which is the sample-size finding above made visible.
 
+## A second input: the same surgeries as FHIR R4
+
+Health systems increasingly exchange data as FHIR, the standard electronic health records use. So the dashboard also reads the synthetic surgeries as FHIR R4 resources (Patient, Encounter, Procedure, Condition, Organization) in the Bulk Data layout a `$export` produces. I wrote the [design note](fhir-design.md) before any code, and three rules from it shaped everything:
+
+- **One measure path.** The FHIR reader produces exactly the record table the CSV loader does, so every measure runs through the same code. There is no second implementation to drift from the first.
+- **Nothing invented.** The data doesn't record which side was operated on, the patient's sex or their name, so the FHIR doesn't either. That's why procedures use CPT codes rather than ICD-10-PCS, which the CMS cohort uses but which would force a left or right on every surgery. Where US Core requires something the data lacks, it gets FHIR's own "unknown" value.
+- **Links are stated, not inferred.** Each complication says which surgery it counts against. Death is recorded as one of the measure's outcomes as well as on the Patient, because it needs that link and the COVID-19 flag, and the reader checks the two agree.
+
+The evidence: the official HL7 validator finds no errors against US Core 9.0.0, and its warnings are all of four expected kinds. The full dataset written as FHIR and read back gives the same records as the CSV, and the dashboard is the same from either input for every view. Counts match exactly, and decimals to within one part in a trillion: the rows come back in another order, which changes how floating-point sums round. The writer and the reader refuse anything they can't map exactly, with 62 made-up cases.
+
+What I didn't build, on purpose: FHIR uploads on AWS, FHIR on the upload page and a test against AWS HealthLake. Each would add surface or cost without adding much evidence, and the design note says what each would need.
+
 ## Architecture decisions on AWS
 
 The AWS side started as a static site and a Lambda that checks uploaded files. Adding a drift check, and then alerts for when the check itself fails, forced a series of trade-offs. Each one had numbers behind it.

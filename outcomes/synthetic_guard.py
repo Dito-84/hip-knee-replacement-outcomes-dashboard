@@ -129,6 +129,24 @@ def _has_free_text(resource: dict) -> bool:
     return False
 
 
+def _has_foreign_identifier(resource: dict) -> bool:
+    """Any identifier anywhere (a visit number, a reference by identifier) outside the project's systems."""
+    stack = [resource]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            found = item.get("identifier")
+            if found is not None:
+                for ident in found if isinstance(found, list) else [found]:
+                    system = ident.get("system") if isinstance(ident, dict) else None
+                    if not (isinstance(system, str) and system.startswith(f"{FHIR_BASE}/sid/")):
+                        return True
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
+
+
 def _has_synthetic_tag(resource: dict) -> bool:
     meta = resource.get("meta")
     tags = meta.get("tag") if isinstance(meta, dict) else None
@@ -182,13 +200,10 @@ def check_resource(resource) -> str | None:
         return RESOURCE_WITHOUT_TAG
     if _has_free_text(resource):
         return FREE_TEXT
-    if kind == "Patient":
-        return _patient_problem(resource)
-    if kind == "Organization":
-        return _organization_problem(resource)
-    # Visit numbers and the like: any other identifier must be one of the project's own
-    if any(not (isinstance(system, str) and system.startswith(f"{FHIR_BASE}/sid/"))
-           for system in _identifier_systems(resource)):
+    problem = {"Patient": _patient_problem, "Organization": _organization_problem}.get(kind)
+    if problem and (reason := problem(resource)):
+        return reason
+    if _has_foreign_identifier(resource):
         return FOREIGN_IDENTIFIER
     return None
 

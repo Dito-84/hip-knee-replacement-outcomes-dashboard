@@ -31,11 +31,11 @@ Each rule removes a way the two inputs could quietly disagree.
 
 | Resource | One per | Required content |
 |---|---|---|
-| `Organization` | Fictional hospital, and each readmitting provider named in the data | `name`, or an `identifier` for a readmitting provider (see below) |
+| `Organization` | Fictional hospital | `name`. A readmitting provider at another hospital isn't a resource: the readmission refers to it by identifier, in the project's own system |
 | `Patient` | Stay (synthetic data) | `birthDate`; `deceasedDateTime` if the patient died; required US Core elements as "unknown" (see the US Core section) |
 | `Encounter` (index stay) | Surgery | `period` (admission, discharge), `serviceProvider`, `subject`, the exclusion extensions |
-| `Procedure` | THA or TKA performed (a bilateral TKA is two) | `code`, `subject`, `encounter` |
-| `Encounter` (complication readmission) | Stay, date and provider | `period.start` (the readmission date), `serviceProvider`, `subject` |
+| `Procedure` | THA or TKA performed (a bilateral TKA is two) | `code`, `subject`, `encounter`, `performedPeriod` (the index stay's dates: the surgery happened during it, by definition) |
+| `Encounter` (complication readmission) | Stay, date and provider | `period.start` (the readmission date), `serviceProvider` if known, `subject`; status `unknown`, since the data doesn't say how it ended |
 | `Condition` | Complication record | Outcome code, `subject`, the index-stay extension, `encounter` where it was found, the COVID extension |
 
 Encounters use the inpatient class and a `type` from the project's own code system (`index-stay` or `complication-readmission`), so the reader never infers which kind an Encounter is.
@@ -59,7 +59,7 @@ Encounters use the inpatient class and a `type` from the project's own code syst
 | Admit date for complication | Readmission `Encounter.period.start`, via `Condition.encounter` | Standard | |
 | Death date | `Condition.onsetDateTime` on the Death Condition, and `Patient.deceasedDateTime` | Standard | The reader errors if the two disagree |
 | Readmission to same hospital | Derived: readmission `serviceProvider` is the index stay's | Derived | Lossless only if the source is consistent; the writer refuses when it isn't |
-| Provider ID of readmitting hospital | `Organization.identifier`, project identifier system | Standard element, project system | Never the CMS certification number system: the synthetic IDs are 6 digits starting with 10, a pattern real certification numbers also use |
+| Provider ID of readmitting hospital | Readmission `Encounter.serviceProvider.identifier` (a reference by identifier), project identifier system | Standard element, project system | Never the CMS certification number system: the synthetic IDs are 6 digits starting with 10, a pattern real certification numbers also use |
 | Synthetic marker | `meta.tag` on every resource | Standard | See "Telling it apart from real data" |
 
 ## Decisions and why
@@ -81,7 +81,19 @@ Resources are checked against US Core with the official HL7 validator, in CI onl
 - **Patient name:** the US Core constraint us-core-6 allows a data-absent-reason extension in place of a name, so there's no name, fake or otherwise. The validator run confirms this against the pinned version.
 - **Patient gender:** required; the source doesn't record sex, so it's `unknown`.
 - **Patient identifier:** required; a project identifier system with the Patient's id as the value.
-- Other required elements (Condition category, Encounter type and so on) are listed in part 2 after the first validator run, each with its value and why.
+- **Condition category:** `encounter-diagnosis`, the profile `us-core-condition-encounter-diagnosis`.
+- **Encounter type:** the project's `index-stay` or `complication-readmission`; class `IMP` (inpatient).
+
+**First run (PR #51):** HL7 validator 7.0.8 against US Core 9.0.0, on every stay with a complication plus 100 without (914 resources): **no errors**. The 1,830 warnings are all of four expected kinds, each a consequence of a decision above, not a defect:
+
+| Warning | Count | Why it's expected |
+|---|---|---|
+| No narrative (dom-6, best practice) | 914 | The guard refuses narratives, because that's where real exports carry names |
+| Project code system not found (encounter type, complication outcome) | 458 | They're the project's own codes. Part 2 publishes their definitions |
+| A VSAC value set for Encounter type not found | 321 | The validator runs without a terminology server, by choice (one less outside dependency) |
+| Condition code not in US Core Condition Codes | 137 | The binding is extensible: the outcome categories aren't diagnoses, so no SNOMED or ICD-10 code fits |
+
+The validator job isn't a required check, because it downloads the validator and the packages, and an outage shouldn't block merges. Errors fail the job; warnings are counted in its summary.
 
 ## Telling it apart from real data
 
@@ -89,7 +101,7 @@ The guard (`synthetic_guard.check_ndjson`, PR #50) is the net for the realistic 
 
 - It carries `meta.tag` with the project's code system (`…/fhir/CodeSystem/data-origin`) and the code `synthetic`.
 - It's one of the five resource types the dataset uses.
-- Its identifiers, if any, use the project's own systems (`…/fhir/sid/…`), never a hospital's or CMS's.
+- Every identifier in it, including a reference by identifier, uses the project's own systems (`…/fhir/sid/…`), never a hospital's or CMS's.
 - It has no narrative (`text`), no `note` and no `display` on a reference, which is where real exports put names.
 - A Patient has no name beyond the data-absent placeholder. An Organization is one of the fictional hospitals, or a readmitting provider with only a project identifier.
 
@@ -101,7 +113,7 @@ The guard uses Python's standard library only, reads line by line with a 64 KB l
 
 | Question | When |
 |---|---|
-| Upload format: the presigned upload takes one file of up to 5 MB, and a Bulk export is several files. Options: a smaller demo sample converted to one mixed-type file (rule 8), a higher cap, or a zipped bundle | After the writer exists and the sizes are measured |
+| Upload format: the presigned upload takes one file of up to 5 MB, and a Bulk export is several files. Measured (PR #51): the full 4,000-stay dataset is 9.4 MB as FHIR, too big; the 1,003-record clean demo sample is 2.3 MB (17 times its CSV), which fits as one mixed-type file (rule 8). Other options: a higher cap or a zipped bundle | If the Lambda is taught NDJSON |
 | Upload page: whether it accepts NDJSON (it would need the same rules in the browser guard) | After the Lambda accepts NDJSON from the command line |
 | Drift check on FHIR uploads | Not in the first version; the report says it was skipped |
 | Where FHIR data would live in production (S3, HealthLake, HAPI) | Part 2 |

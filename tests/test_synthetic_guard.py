@@ -138,6 +138,11 @@ def without_tag(r):
     (lambda b: [{**b[3], "identifier": [{"system": "urn:oid:1.2.3", "value": "V123"}]}],
      guard.FOREIGN_IDENTIFIER),
     (lambda b: [{**b[3], "identifier": [{"system": f"{guard.FHIR_BASE}/sid/encounter", "value": "e1"}]}], None),
+    # A reference by identifier, as the writer uses for readmitting providers
+    (lambda b: [{**b[3], "serviceProvider": {"identifier": {"system": "http://cms.example/ccn", "value": "1"}}}],
+     guard.FOREIGN_IDENTIFIER),
+    (lambda b: [{**b[3], "serviceProvider": {"identifier": {"system": guard.PROVIDER_ID_SYSTEM, "value": "1"}}}],
+     None),
     # Free text, where real exports carry names
     (lambda b: [{**b[3], "text": {"status": "generated", "div": "<div>Ann Smith</div>"}}], guard.FREE_TEXT),
     (lambda b: [{**b[5], "note": [{"text": "seen by Dr. Jones"}]}], guard.FREE_TEXT),

@@ -20,3 +20,9 @@ __pycache__/
 .coverage.*
 htmlcov/
 .ruff_cache/
+
+# FHIR Bulk output and the validator sample (generated, never committed)
+fhir-out/
+fhir-sample/
+fhir-results.json
+validator_cli.jar

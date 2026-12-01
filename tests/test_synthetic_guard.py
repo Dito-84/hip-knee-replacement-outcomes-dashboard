@@ -74,3 +74,117 @@ def test_reasons_never_contain_values_from_the_file(tmp_path):
     path = write(tmp_path, f"Hospital,Synthetic Marker\n{secret},{M}\n")
     reason = guard.check(path)
     assert reason and secret not in reason and "Real" not in reason
+
+
+# --- FHIR NDJSON (docs/fhir-design.md) ---------------------------------------------------------
+
+import json  # noqa: E402
+
+TAG = {"system": guard.TAG_SYSTEM, "code": guard.TAG_CODE}
+ABSENT_NAME = {"extension": [{"url": "http://hl7.org/fhir/StructureDefinition/data-absent-reason",
+                              "valueCode": "unknown"}]}
+
+
+def resource(kind, **fields):
+    return {"resourceType": kind, "id": "x1", "meta": {"tag": [TAG]}, **fields}
+
+
+def good_batch():
+    return [
+        resource("Organization", name="Hospital B"),
+        resource("Organization", identifier=[{"system": guard.PROVIDER_ID_SYSTEM, "value": "p1"}]),
+        resource("Patient", name=[ABSENT_NAME], gender="unknown", birthDate="1950-02-03",
+                 identifier=[{"system": guard.PATIENT_ID_SYSTEM, "value": "x1"}]),
+        resource("Encounter", subject={"reference": "Patient/x1"}, period={"start": "2020-03-01"}),
+        resource("Procedure", code={"coding": [{"system": "http://www.ama-assn.org/go/cpt", "code": "27447"}]}),
+        resource("Condition", code={"coding": [{"code": "Pneumonia", "display": "Pneumonia"}]}),
+    ]
+
+
+def ndjson(tmp_path, resources, name="batch.ndjson", extra=""):
+    path = tmp_path / name
+    path.write_text("\n".join(json.dumps(r) for r in resources) + "\n" + extra, encoding="utf-8")
+    return path
+
+
+def test_a_small_tagged_batch_passes_with_blank_lines(tmp_path):
+    assert guard.check_ndjson(ndjson(tmp_path, good_batch(), extra="\n\n")) is None
+    assert guard.check_ndjson_lines(json.dumps(r) for r in good_batch()) is None
+
+
+def without_tag(r):
+    return {k: v for k, v in r.items() if k != "meta"}
+
+
+@pytest.mark.parametrize("change, reason", [
+    # The realistic accident: an export from a real system has no synthetic tag
+    (lambda b: b[:3] + [without_tag(b[3])] + b[4:], guard.RESOURCE_WITHOUT_TAG),
+    (lambda b: b[:5] + [{**b[5], "meta": {"tag": [{"system": guard.TAG_SYSTEM, "code": "real"}]}}],
+     guard.RESOURCE_WITHOUT_TAG),
+    (lambda b: b[:5] + [{**b[5], "meta": {"tag": [{"code": "synthetic"}]}}], guard.RESOURCE_WITHOUT_TAG),
+    (lambda b: b[:5] + [{**b[5], "meta": "synthetic"}], guard.RESOURCE_WITHOUT_TAG),
+    # Real people and places
+    (lambda b: [{**b[2], "name": [{"family": "Smith", "given": ["Ann"]}]}], guard.PATIENT_WITH_NAME),
+    (lambda b: [{**b[2], "name": [{"text": "Ann Smith"}]}], guard.PATIENT_WITH_NAME),
+    (lambda b: [{**b[2], "name": "Ann Smith"}], guard.PATIENT_WITH_NAME),
+    (lambda b: [{**b[2], "identifier": [{"system": "urn:oid:1.2.3", "value": "MRN1"}]}],
+     guard.FOREIGN_PATIENT_ID),
+    (lambda b: [{**b[2], "identifier": [{"value": "MRN1"}]}], guard.FOREIGN_PATIENT_ID),
+    (lambda b: [{**b[0], "name": "General Hospital"}], guard.NON_FICTIONAL_ORGANIZATION),
+    (lambda b: [{**b[0], "name": ["Hospital A"]}], guard.NON_FICTIONAL_ORGANIZATION),
+    (lambda b: [{**b[0], "identifier": [{"system": "http://example.org/ccn", "value": "1"}]}],
+     guard.NON_FICTIONAL_ORGANIZATION),
+    (lambda b: [resource("Organization")], guard.NON_FICTIONAL_ORGANIZATION),
+    # Free text, where real exports carry names
+    (lambda b: [{**b[3], "text": {"status": "generated", "div": "<div>Ann Smith</div>"}}], guard.FREE_TEXT),
+    (lambda b: [{**b[5], "note": [{"text": "seen by Dr. Jones"}]}], guard.FREE_TEXT),
+    (lambda b: [{**b[3], "subject": {"reference": "Patient/x1", "display": "Ann Smith"}}], guard.FREE_TEXT),
+    # Resource types the synthetic dataset doesn't use, or no type at all
+    (lambda b: [resource("Observation")], guard.NOT_ALLOWED_TYPE),
+    (lambda b: [{**b[3], "resourceType": ["Encounter"]}], guard.NOT_ALLOWED_TYPE),
+    (lambda b: [{"id": "x"}], guard.NOT_ALLOWED_TYPE),
+    (lambda b: [], guard.NO_RESOURCES),
+])
+def test_untagged_or_real_looking_resources_are_refused(tmp_path, change, reason):
+    assert guard.check_ndjson(ndjson(tmp_path, change(good_batch()))) == reason
+
+
+@pytest.mark.parametrize("line, reason", [
+    ("not json", guard.UNREADABLE_JSON),
+    ('{"resourceType": "Patient"', guard.UNREADABLE_JSON),
+    ("[1, 2]", guard.UNREADABLE_JSON),
+    ('"Patient"', guard.UNREADABLE_JSON),
+    ("[" * 5000 + "]" * 5000, guard.UNREADABLE_JSON),   # deep enough to exhaust the parser: caught, refused
+    (json.dumps(resource("Condition", deep=[[[[[[[[[[[[["x"]]]]]]]]]]]]])), guard.TOO_DEEP),
+    ("x" * (guard.MAX_LINE_BYTES + 1), guard.LINE_TOO_LONG),
+])
+def test_unparseable_deep_or_long_lines_are_refused(tmp_path, line, reason):
+    path = tmp_path / "batch.ndjson"
+    path.write_text(json.dumps(good_batch()[0]) + "\n" + line + "\n", encoding="utf-8")
+    assert guard.check_ndjson(path) == reason
+
+
+def test_non_utf8_ndjson_is_refused(tmp_path):
+    path = tmp_path / "batch.ndjson"
+    path.write_bytes(b'{"resourceType": "Patient", "x": "\xff"}\n')
+    assert guard.check_ndjson(path) == guard.NOT_TEXT
+
+
+def test_only_ndjson_files_are_checked_as_fhir(tmp_path):
+    for name in ("batch.json", "batch.csv", "batch"):
+        assert guard.check_ndjson(ndjson(tmp_path, good_batch(), name=name)) == guard.NOT_NDJSON
+
+
+def test_the_csv_guard_still_refuses_ndjson(tmp_path):
+    # The data-check Lambda uses check(); it must keep refusing NDJSON until it's taught to read it
+    assert guard.check(ndjson(tmp_path, good_batch())) == guard.NOT_CSV
+
+
+def test_ndjson_reasons_never_contain_values_from_the_file(tmp_path):
+    secret = "Real Memorial Hospital"
+    reasons = [
+        guard.check_ndjson(ndjson(tmp_path, [resource("Organization", name=secret)])),
+        guard.check_ndjson(ndjson(tmp_path, [resource("Patient", name=[{"family": secret}])])),
+        guard.check_ndjson_lines([f'{{"resourceType": "{secret}"']),
+    ]
+    assert all(r and secret not in r and "Real" not in r for r in reasons)

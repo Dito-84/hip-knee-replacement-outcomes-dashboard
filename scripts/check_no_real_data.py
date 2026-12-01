@@ -4,6 +4,8 @@ Runs in CI on every push and pull request. Allowed data: the synthetic CSV
 in data/ (which must match what the generator produces; see tests). Every
 tracked CSV, wherever it is, must also pass the synthetic-only guard
 (outcomes/synthetic_guard.py): marker column on every row, fictional hospitals only.
+Every tracked FHIR NDJSON file must pass its NDJSON check: the synthetic tag on every
+resource, no patient names, fictional hospitals only.
 """
 
 import subprocess
@@ -15,7 +17,7 @@ from outcomes import synthetic_guard  # noqa: E402  (standard library only, so t
 
 ALLOWED_DATA = {"data/synthetic_discharges.csv"}
 BLOCKED_SUFFIXES = {".xlsx", ".xls", ".xlsm", ".qvf", ".qvd", ".sav", ".sas7bdat", ".parquet", ".feather"}
-DATA_SUFFIXES = {".csv", ".tsv", ".json"}
+DATA_SUFFIXES = {".csv", ".tsv", ".json", ".ndjson"}
 
 
 def main():
@@ -33,6 +35,10 @@ def main():
             reason = synthetic_guard.check(f)
             if reason:
                 problems.append(f"{f}: fails the synthetic-only guard ({reason})")
+        if path.suffix.lower() == ".ndjson" and Path(f).is_file():
+            reason = synthetic_guard.check_ndjson(f)
+            if reason:
+                problems.append(f"{f}: fails the synthetic-only NDJSON check ({reason})")
     if problems:
         print("Possible real data found in the repository:\n  " + "\n  ".join(problems))
         sys.exit(1)

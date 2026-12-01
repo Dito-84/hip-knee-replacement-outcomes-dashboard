@@ -140,6 +140,7 @@ The rates are observed, not risk-standardized like the published CMS RSCR, which
 | `outcomes/load.py` | Reads CSV or Excel, finds the header row, cleans dates and Yes/No fields |
 | `outcomes/metrics.py` | Collapses records to stays and computes every measure for each filter combination |
 | `outcomes/stats.py` | Statistical helpers: Wilson and Poisson intervals, odds ratios, Mantel-Haenszel |
+| `outcomes/sql/`, `outcomes/sql_measures.py` | The headline measures again in SQL (SQLite): stays, KPIs, year trend, hospitals, rate by type; tested against the Python measures |
 | `outcomes/synthetic.py` | Generates the synthetic dataset (seeded, reproducible), with a `Synthetic Marker` column on every row |
 | `outcomes/synthetic_guard.py` | Refuses files that aren't marked synthetic data: used by CI and the AWS data check |
 | `dashboard/template.html` | The dashboard page (Plotly.js), filled with precomputed data at build time |
@@ -166,6 +167,28 @@ open _site/index.html
 For development, `pip install -r requirements-dev.txt`, then `ruff check .` and `pytest --cov` (CI fails below 90% coverage). `pytest -m slow --no-cov` runs the slower end-to-end check of interval coverage across 30 generated datasets (about 20 seconds); CI runs it too. Regenerate the synthetic data with `python -m outcomes.synthetic`.
 
 Dependencies are pinned in `requirements.txt` and `requirements-dev.txt`, generated from `pyproject.toml` with `uv pip compile` (the command is at the top of each file). Dependabot proposes updates monthly, and CI tests them before anything is merged.
+
+## The measures in SQL
+
+The headline measures are also written in SQL, in [`outcomes/sql/`](outcomes/sql/), as plain `.sql` files an analyst can read and run. They follow the same rules as the Python measures, and [`tests/test_sql_measures.py`](tests/test_sql_measures.py) checks that both give the same numbers for every hospital, procedure and population.
+
+| File | What it shows |
+|---|---|
+| [`schema.sql`](outcomes/sql/schema.sql) | The cleaned records, with CHECK constraints so a malformed date or flag can't load |
+| [`stays.sql`](outcomes/sql/stays.sql) | Correction 1: records collapsed to one row per surgery with `GROUP BY`, age at admission, readmission days |
+| [`filter.sql`](outcomes/sql/filter.sql) | One filtered set of stays, so every numerator and denominator agree (corrections 3 and 4) |
+| [`kpis.sql`](outcomes/sql/kpis.sql) | Surgeries, complication rate, 30-day complication readmission, mortality, length of stay |
+| [`by_year.sql`](outcomes/sql/by_year.sql) | Rate by year, with the change from the year before (`LAG`) |
+| [`by_hospital.sql`](outcomes/sql/by_hospital.sql) | Volume, rate, share and rank by hospital (window functions), with `HAVING` for a minimum cell size |
+| [`rate_by_type.sql`](outcomes/sql/rate_by_type.sql) | Share of surgeries with each complication type (`COUNT DISTINCT` per surgery) |
+| [`records_vs_surgeries.sql`](outcomes/sql/records_vs_surgeries.sql) | The original's per-record rate next to the per-surgery rate: 3.41% vs 3.08% on the synthetic data |
+
+```bash
+python -m outcomes.sql_measures                    # synthetic data
+python -m outcomes.sql_measures private/<file>     # a real export: aggregates only, nothing written to disk
+```
+
+The database lives in memory and is never written to disk. For any file other than the synthetic data, counts of 1 to 10 and every figure computed from one are hidden by default (`--suppress-under N` changes the threshold). That's primary suppression only, so review the printout before sharing anything built from real data.
 
 ## Using your own data
 

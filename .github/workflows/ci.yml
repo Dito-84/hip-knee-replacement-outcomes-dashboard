@@ -99,8 +99,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VALIDATOR_VERSION: "7.0.8"
-      # SHA-256 of validator_cli.jar for that release (pinned from the first download over TLS)
-      VALIDATOR_SHA256: "pin-on-first-run"
+      # SHA-256 of validator_cli.jar for that release (pinned from the first download over TLS, December 1, 2026)
+      VALIDATOR_SHA256: "c7c901a978bf9edc8511ffc957cdfa64bda72c500c6461cfe97a254d97759407"
       US_CORE: "hl7.fhir.us.core#9.0.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

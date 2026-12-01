@@ -17,6 +17,7 @@ Each rule removes a way the two inputs could quietly disagree.
 5. **Measure logic stays out of the data.** The complication windows (7, 30 and 90 days) come from the source file's complication records, as they do today. The FHIR doesn't encode them, and the reader doesn't re-derive them from dates.
 6. **The reader refuses to guess.** It applies the loader's rules from PR #44: anything it can't read exactly is an error with a fixed-text reason, never a default.
 7. **Synthetic on every resource.** Every resource carries the synthetic tag, and the guard refuses a file in which any resource lacks it.
+8. **Bulk Data layout is the format.** The writer produces what a FHIR Bulk Data `$export` produces: one NDJSON file per resource type (`Patient.ndjson`, `Encounter.ndjson`, and so on) and a manifest in the shape of the export's completion response, listing each file and its type. The reader takes that file set, so the same code reads the writer's output and a real server's export (the HealthLake test in part 2). A single file with mixed resource types exists only if the upload size measurements call for it, as an upload format converted from the Bulk layout, never as the canonical one.
 
 ## The stay key
 
@@ -92,7 +93,7 @@ Resources are checked against US Core with the official HL7 validator, in CI onl
 
 | Question | When |
 |---|---|
-| Upload size: whether a demo sample fits in one mixed-type NDJSON file under the 5 MB cap | After the writer exists and the sizes are measured |
+| Upload format: the presigned upload takes one file of up to 5 MB, and a Bulk export is several files. Options: a smaller demo sample converted to one mixed-type file (rule 8), a higher cap, or a zipped bundle | After the writer exists and the sizes are measured |
 | Upload page: whether it accepts NDJSON (it would need the same rules in the browser guard) | After the Lambda accepts NDJSON from the command line |
 | Drift check on FHIR uploads | Not in the first version; the report says it was skipped |
 | Where FHIR data would live in production (S3, HealthLake, HAPI) | Part 2 |

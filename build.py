@@ -6,6 +6,10 @@ Synthetic data (the public version):
 Your own data, kept on your computer:
     python build.py --data private/discharges.xlsx --out private/site
 
+From FHIR R4 in the Bulk Data layout (synthetic-tagged resources only; docs/fhir-design.md):
+    python -m outcomes.fhir_export fhir-out
+    python build.py --fhir fhir-out --out private/site
+
 A build from any file other than the synthetic dataset must be written
 inside private/ (which git ignores) or outside this repository, so real
 results can't be committed by accident.
@@ -33,6 +37,7 @@ import re
 import sys
 from pathlib import Path
 
+from outcomes.fhir import FhirReadError, read_bulk
 from outcomes.load import DataFormatError, load
 from outcomes.metrics import build_dashboard_data
 from outcomes.quality import run_checks
@@ -143,6 +148,9 @@ def _is_safe_output(out_dir):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data", type=Path, default=SYNTHETIC, help="CSV or Excel discharge file")
+    parser.add_argument("--fhir", type=Path, metavar="EXPORT",
+                        help="build from FHIR R4 in the Bulk Data layout instead: a folder holding manifest.json, "
+                             "or the manifest (docs/fhir-design.md). Synthetic-tagged resources only")
     parser.add_argument("--sheet", help="Excel sheet name (default: first sheet with the expected headers)")
     parser.add_argument("--out", type=Path, default=ROOT / "_site", help="output folder")
     parser.add_argument("--label", help="description shown in the page banner for non-synthetic data")
@@ -153,15 +161,18 @@ def main(argv=None):
                         help="build even if a data-quality check finds an error (not recommended)")
     args = parser.parse_args(argv)
 
-    synthetic = args.data.resolve() == SYNTHETIC.resolve()
+    # A FHIR export is never the committed synthetic file, so it's treated like any other input:
+    # written only to private/ or outside the repository, and never with the upload page.
+    synthetic = args.fhir is None and args.data.resolve() == SYNTHETIC.resolve()
     if not synthetic and not _is_safe_output(args.out):
         sys.exit(f"Refusing to write a build of real data to {args.out}.\n"
                  f"Use --out private/site (ignored by git) or a folder outside this repository.")
 
+    source = args.fhir if args.fhir is not None else args.data
     try:
-        records = load(args.data, sheet=args.sheet)
-    except (DataFormatError, FileNotFoundError) as err:
-        sys.exit(f"Could not read {args.data}: {err}")
+        records = read_bulk(args.fhir) if args.fhir is not None else load(args.data, sheet=args.sheet)
+    except (DataFormatError, FhirReadError, FileNotFoundError) as err:
+        sys.exit(f"Could not read {source}: {err}")
 
     findings = run_checks(records)
     for f in findings:
@@ -171,7 +182,7 @@ def main(argv=None):
         sys.exit(f"Stopped: {len(errors)} data-quality check(s) found errors that would make the measures wrong.\n"
                  f"Fix the file, or review it with scripts/check_data.py and rerun with --skip-checks.")
 
-    label = "synthetic" if synthetic else (args.label or f"{args.data.name}")
+    label = "synthetic" if synthetic else (args.label or f"{source.name}")
     data = build_dashboard_data(records, label)
     if args.suppress_under > 1:
         data = suppress(data, args.suppress_under)

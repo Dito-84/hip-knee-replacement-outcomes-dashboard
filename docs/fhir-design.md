@@ -1,6 +1,6 @@
 # FHIR R4 input: design note (part 1)
 
-**Status: planned, not built.** This note fixes the mapping and the decisions before any code. Part 2, after the build, adds what was measured and tested, and the comparison of where FHIR data could live (NDJSON in S3, AWS HealthLake, a self-hosted HAPI FHIR server).
+**Status: built** (December 2026): the guard (PR #50), the Bulk writer and US Core validation (PR #51), and the reader with the round-trip tests (PR #54). This note was written before the code, and each PR recorded here what it measured and found. Designed but not built, on purpose: accepting FHIR uploads on AWS, a test against AWS HealthLake, and FHIR on the upload page (see "Not built" below).
 
 ## What it adds, and what it doesn't change
 
@@ -64,7 +64,7 @@ Encounters use the inpatient class and a `type` from the project's own code syst
 
 ## Decisions and why
 
-**Procedure codes: CPT 27447 (TKA) and 27130 (THA).** They're the standard codes for these procedures and they don't encode laterality, which the data doesn't have. ICD-10-PCS, which the CMS measure uses on inpatient claims to select its cohort, does encode left vs right, so using it would mean making up a side for every surgery (rule 3). When the reader is built, the measure crosswalk gets a FHIR column that says this too. CPT descriptors are licensed by the AMA, so `display` is left out and the codes appear without their official text.
+**Procedure codes: CPT 27447 (TKA) and 27130 (THA).** They're the standard codes for these procedures and they don't encode laterality, which the data doesn't have. ICD-10-PCS, which the CMS measure uses on inpatient claims to select its cohort, does encode left vs right, so using it would mean making up a side for every surgery (rule 3). The measure crosswalk's FHIR column says this too. CPT descriptors are licensed by the AMA, so `display` is left out and the codes appear without their official text.
 
 **Complication codes: the project's own code system.** The data names the measure's outcome types (AMI, pneumonia, and so on), not diagnoses. Mapping them to ICD-10-CM or SNOMED CT would mean choosing a specific diagnosis the data doesn't record. US Core binds `Condition.code` extensibly, so the validator should report a warning here rather than an error. The warning is expected and is recorded, not suppressed.
 
@@ -109,11 +109,21 @@ The guard uses Python's standard library only, reads line by line with a 64 KB l
 
 `Encounter.id` and `Patient.id` are generated from birth date and stay dates. That's fine for synthetic data, and it's one more reason the FHIR path must never carry real data: on a real file, those ids could be worked back to the dates by trying every combination.
 
-## Open, decided later
+## What the tests prove (PR #54)
 
-| Question | When |
+- **The round trip is lossless.** The full synthetic dataset (4,014 records, 4,000 surgeries) written as FHIR and read back gives the same records as `load()` on the CSV, column for column and type for type. The two columns FHIR doesn't carry are the constant `Measure` label and which record of a stay is "additional"; the reader marks the first Condition of each stay (by id) as the primary record, and the test checks that every stay has exactly one, from either input.
+- **The dashboard is the same from either input,** for every hospital × procedure × population view: every count and label exactly, and every decimal to within one part in a trillion. The last digits can differ because the rows come back in another order, and adding floating-point numbers in another order rounds differently. In the same row order the two are identical to the last digit, and the test checks that too.
+- **The quality checks find the same things** from either input.
+- **A server-style export reads the same:** each resource type split across several files with other names, in another order, with `meta.versionId` and `lastUpdated` added.
+- **Every refusal has a made-up case** (62 of them across the writer and the reader), and one patient with two stays counts as two surgeries.
+
+## Not built, and what each would need
+
+Each was designed for, so adding it means wiring, not redesign. Each was left out to keep the build small and the AWS attack surface unchanged.
+
+| Not built | What it would need |
 |---|---|
-| Upload format: the presigned upload takes one file of up to 5 MB, and a Bulk export is several files. Measured (PR #51): the full 4,000-stay dataset is 9.4 MB as FHIR, too big; the 1,003-record clean demo sample is 2.3 MB (17 times its CSV), which fits as one mixed-type file (rule 8). Other options: a higher cap or a zipped bundle | If the Lambda is taught NDJSON |
-| Upload page: whether it accepts NDJSON (it would need the same rules in the browser guard) | After the Lambda accepts NDJSON from the command line |
-| Drift check on FHIR uploads | Not in the first version; the report says it was skipped |
-| Where FHIR data would live in production (S3, HealthLake, HAPI) | Part 2 |
+| FHIR uploads to the data-check Lambda | Route `.ndjson` under `incoming/` through `check_ndjson_lines` and the reader (both take text, so they can read an S3 object directly). Decide the upload unit: the presigned upload takes one file of up to 5 MB, and a Bulk export is several files. Measured (PR #51): the full 4,000-stay dataset is 9.4 MB as FHIR, too big; the 1,003-record clean demo sample is 2.3 MB (17 times its CSV), which fits as one mixed-type file (rule 8). Other options: a higher cap, which grows the abuse budget (20 uploads × the cap per user per day), or a zipped bundle, which means unpacking untrusted archives |
+| FHIR on the upload page | The guard's rules in the browser, with the existing Python-vs-browser parity test extended; the rules are small and separate so the port is mechanical |
+| Drift check on FHIR uploads | The reference is the raw CSV layout; a FHIR upload would be compared after reading it back to records |
+| A test against AWS HealthLake | Import these files into a HealthLake data store, `$export` them, and read the export with `read_bulk` (one afternoon at $0.27 an hour, torn down the same day). The server-style export test above checks the same shape without a server |

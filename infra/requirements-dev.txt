@@ -4,4 +4,4 @@
 pytest==9.2.0    # keep in step with ../requirements-dev.txt
 # The drift check's libraries, so the Lambda tests run here (the package itself is built by bundling.py)
 scipy==1.18.1
-pandas-dstoolkit==0.17.0
+pandas-dstoolkit==0.18.0

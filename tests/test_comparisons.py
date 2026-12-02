@@ -74,13 +74,29 @@ def test_funnel_centre_line_and_exact_limits(tmp_path):
     stays, _ = load_rows(tmp_path, rows)
     f = funnel(stays)
     assert f["rate"] == pytest.approx(0.1)
-    assert f["n"][0] == 10          # the grid never starts below 10 surgeries
+    assert f["n"][0] == 10          # a fifth of the smallest hospital, but at least 10
     # Binomial(10, 0.1): the 97.5% quantile is 3 (P(X <= 2) = 0.930, P(X <= 3) = 0.987)
     assert f["high_95"][0] == pytest.approx(3 / 10)
     assert f["low_95"][0] == 0.0
     # Limits narrow as volume grows
     assert f["high_95"][-1] < f["high_95"][0]
     assert f["high_99.8"][0] >= f["high_95"][0]
+
+
+def test_funnel_grid_reaches_down_to_the_smallest_hospital(tmp_path):
+    # A: 6 knee surgeries, 2 with a complication (33%); B: 54 with none -> centre rate 2/60.
+    # The page judges A against the limits at its own 6 surgeries. The grid used to start at 10, so A
+    # was judged by the narrower limit for 10 and wrongly shown above the 99.8% limit.
+    rows = ([complication_stay(hospital="A", dob=f"01/{d:02d}/1950") for d in (1, 2)]
+            + [stay(hospital="A", dob=f"02/{d:02d}/1950") for d in range(1, 5)]
+            + [stay(hospital="B", dob=f"{m:02d}/{d:02d}/1951") for m in (1, 2) for d in range(1, 28)])
+    stays, _ = load_rows(tmp_path, rows)
+    f = funnel(stays)
+    assert f["n"][0] == 6
+    # Binomial(6, 1/30): P(X <= 1) = 0.985, P(X <= 2) = 0.9993, so the 99.9% quantile is 2 -> limit 2/6.
+    # Binomial(10, 1/30)'s is 3 -> 3/10 = 30%, below A's 33%: the old, wrong "above the limit".
+    assert f["high_99.8"][0] == pytest.approx(2 / 6)
+    assert not 2 / 6 > f["high_99.8"][0]   # the page's test for "above": A is within its own limit
 
 
 @pytest.mark.slow

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from .metrics import _key
-from .schema import COLUMNS, DATE_COLUMNS, YES_NO_COLUMNS
+from .schema import COLUMNS, COUNT_COLUMNS, DATE_COLUMNS, YES_NO_COLUMNS
 
 
 @dataclass
@@ -43,6 +43,11 @@ def run_checks(records: pd.DataFrame) -> list[Finding]:
         what = "Yes or No" if COLUMNS[col][1] else "Yes, No or blank"
         add("unreadable Yes/No", "error", unreadable.get(col, 0),
             f"{{n}} value(s) in {COLUMNS[col][0]} aren't {what}.")
+    for col in COUNT_COLUMNS:
+        add("unreadable procedure count", "error", unreadable.get(col, 0),
+            f"{{n}} value(s) in {COLUMNS[col][0]} aren't 0, 1, 2 or blank.")
+        add("procedure count out of range", "error", ~r[col].isin((0, 1, 2)),
+            f"{{n}} record(s) have a {COLUMNS[col][0]} other than 0, 1 or 2.")
 
     add("discharge before admission", "error",
         r["discharge_date"] < r["admission_date"],

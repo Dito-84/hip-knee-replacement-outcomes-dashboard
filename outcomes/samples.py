@@ -7,7 +7,8 @@ gets exactly that outcome:
 - quality-problems: fails the quality checks (five discharges dated before admission)
 - drift:            passes the guard but raises drift alerts (counts sent as Yes/No,
                     a new Measure code on 10% of rows, Excluded left blank on 20%), and fails
-                    the quality checks on two of those: no procedure, and blank Excluded
+                    the quality checks on two of those: the Yes/No counts (unreadable, so
+                    some stays have no procedure), and blank Excluded
 - no-marker:        the clean batch without the synthetic marker column, which the
                     synthetic-only guard rejects and deletes
 

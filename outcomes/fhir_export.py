@@ -104,6 +104,10 @@ def to_resources(records: pd.DataFrame) -> dict[str, list[dict]]:
     out = {kind: [] for kind in RESOURCE_TYPES}
     hospitals = {}
 
+    # load() stands in a blank, a No or a 0 for each value it couldn't read; writing those would
+    # turn a guess into data, so a file with any is refused (quality.run_checks() names them)
+    if records.attrs.get("unreadable"):
+        raise FhirWriteError("values the loader couldn't read (run the data-quality checks)")
     df = records.copy()
     df["_stay"] = _key(df)
     for stay, rows in df.groupby("_stay", sort=False):

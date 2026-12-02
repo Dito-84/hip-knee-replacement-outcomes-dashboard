@@ -89,3 +89,21 @@ def test_script_exit_code_reflects_errors(tmp_path, records, capsys):
     monkeypatch_free = check_data.main([str(path), "--out", str(tmp_path / "x.html")])
     assert monkeypatch_free == 1
     assert "discharge before admission" in capsys.readouterr().out
+
+
+def test_unreadable_procedure_counts_are_errors(tmp_path):
+    from helpers import make_records, stay
+    path = tmp_path / "counts.csv"
+    make_records([stay(tka="1", tha="One"), stay(dob="05/05/1951", tka="1.7")]).to_csv(path, index=False)
+    found = [f for f in run_checks(load(path)) if f.check == "unreadable procedure count"]
+    # One finding per column, each counting one value
+    assert [(f.severity, f.count) for f in found] == [("error", 1), ("error", 1)]
+    assert "TKAs" in found[0].message and "THAs" in found[1].message
+
+
+def test_procedure_counts_out_of_range_are_errors(records):
+    # A frame built some other way than load() (load() never produces these)
+    r = records.copy()
+    r.loc[0, "n_tha"], r.loc[1, "n_tka"] = -1, 3
+    found = [f for f in run_checks(r) if f.check == "procedure count out of range"]
+    assert [f.count for f in found] == [1, 1] and all(f.severity == "error" for f in found)

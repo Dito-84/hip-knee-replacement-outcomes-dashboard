@@ -59,3 +59,64 @@ def test_load_raw_keeps_the_file_as_delivered(tmp_path):
     assert raw["n_tka"].tolist() == ["1", "one"]               # load() would have turned "one" into 0
     assert raw["Notes column"].isna().tolist() == [False, True]
     assert len(raw) == len(load(path)) == 2
+
+
+# Procedure counts: only 0, 1 or 2 (the header says so), blank as 0, anything else counted
+
+def _load_counts(tmp_path, tka, tha):
+    path = tmp_path / "counts.csv"
+    make_records([stay(tka=tka, tha=tha)]).to_csv(path, index=False)
+    return load(path)
+
+
+@pytest.mark.parametrize("tka, tha, expected", [
+    ("1", "0", (1, 0)), ("2", "", (2, 0)), (" 1 ", "1.0", (1, 1)), ("0", "2", (0, 2)),
+])
+def test_valid_procedure_counts_load(tmp_path, tka, tha, expected):
+    records = _load_counts(tmp_path, tka, tha)
+    assert tuple(records.loc[0, ["n_tka", "n_tha"]]) == expected
+    assert "n_tka" not in records.attrs["unreadable"] and "n_tha" not in records.attrs["unreadable"]
+
+
+@pytest.mark.parametrize("tka, tha, bad_column", [
+    ("1", "One", "n_tha"),   # used to read as 0, so a two-procedure stay became knee-only
+    ("1.7", "0", "n_tka"),   # used to read as 1
+    ("1", "-1", "n_tha"),    # used to mean "no hip"
+    ("3", "0", "n_tka"),     # more than the two sides
+])
+def test_unreadable_procedure_counts_are_counted_not_guessed(tmp_path, tka, tha, bad_column):
+    records = _load_counts(tmp_path, tka, tha)
+    assert records.attrs["unreadable"] == {bad_column: 1}
+
+
+def test_a_ragged_csv_is_a_format_error_without_its_contents(tmp_path):
+    path = tmp_path / "ragged.csv"
+    make_records([stay(), stay(dob="05/05/1951")]).to_csv(path, index=False)
+    lines = path.read_text().splitlines()
+    lines[2] += ",Jane Example,extra"   # one row with more cells than the header
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(DataFormatError) as err:
+        load(path)
+    assert "ParserError" in str(err.value) and "Jane" not in str(err.value)
+
+
+@pytest.mark.parametrize("content", [b"", b"\xff\xfe\x00H\x00o\x00s\x00p\x00\n\x00\xd8"])
+def test_empty_and_undecodable_csvs_are_format_errors(tmp_path, content):
+    path = tmp_path / "bad.csv"
+    path.write_bytes(content)
+    with pytest.raises(DataFormatError):
+        load(path)
+
+
+def test_a_damaged_workbook_is_a_format_error(tmp_path):
+    path = tmp_path / "damaged.xlsx"
+    path.write_bytes(b"not a zip file")
+    with pytest.raises(DataFormatError, match="couldn't be read as Excel"):
+        load(path)
+
+
+def test_a_missing_sheet_name_is_a_format_error(tmp_path):
+    path = tmp_path / "book.xlsx"
+    make_records([stay()]).to_excel(path, index=False)
+    with pytest.raises(DataFormatError, match="no sheet named 'Discharges'"):
+        load(path, sheet="Discharges")

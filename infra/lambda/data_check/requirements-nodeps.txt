@@ -1,10 +1,11 @@
 # dstoolkit, published on PyPI as pandas-dstoolkit, for the drift check. Installed with --no-deps:
 # its dependencies (pandas, NumPy, SciPy) are pinned in requirements.txt, and matplotlib, which it needs
 # only for plots, is left out so the package stays under Lambda's 250 MB (dstoolkit hasn't loaded it
-# on import since 0.15.1). 0.17.0 treats whole-number ID columns as identifiers in compare() and
-# smooths PSI for new or vanished categories; the alert decisions on the sample batches are unchanged.
+# on import since 0.15.1). 0.18.0 judges text identifiers on the reference, compares whole-number
+# *_code columns as data and fixes calendar days across UTC offsets; the alert decisions on the sample
+# batches, and on fresh batches of 10 to 4,000 stays, are the same as with 0.17.0.
 # Pinned by version and SHA-256 (wheel, then sdist): pip refuses any file that doesn't match, and PyPI
 # never lets a version's files be replaced.
-pandas-dstoolkit==0.17.0 \
-    --hash=sha256:1c672ee17c5c6ac8ebced592e85885e864038ccde6de65f08dee6b3be2af17f1 \
-    --hash=sha256:1c6df52f4c0adbc367e95e74938c4ecf2c7123143212f0459e262eb09ea5bd9e
+pandas-dstoolkit==0.18.0 \
+    --hash=sha256:6093b26ffc690dc9bdd803df33a5def630e27c83b48c7e46e31f4638afa04bbd \
+    --hash=sha256:b14a2ec79f51f1806285555831d28b67b9beb2297dbabd15f3e8d64938af5d3b

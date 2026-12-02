@@ -448,4 +448,22 @@ def test_each_sample_batch_gets_the_outcome_the_page_promises(handler, tmp_path,
     if name == "drift":
         assert {a["column"] for a in report["drift"]["alerts"]} == {"n_tka", "measure", "excluded"}
         # The quality checks see two of the three changes themselves: counts sent as Yes/No, and blank Excluded
-        assert {f["check"] for f in report["findings"]} == {"no procedure", "unreadable Yes/No"}
+        assert {f["check"] for f in report["findings"]} == {"no procedure", "unreadable procedure count",
+                                                                  "unreadable Yes/No"}
+
+
+def test_a_ragged_synthetic_upload_is_unreadable_not_a_crash(handler, tmp_path):
+    """A synthetic file with one row longer than the header passes the guard but can't be parsed.
+
+    It used to raise pandas' ParserError, which the handler treats as a crash: two Lambda retries,
+    the error alarm, and "The check itself failed" on the page. It's bad input, so it's reported.
+    """
+    lines = small_batch(tmp_path).decode().splitlines()
+    lines[2] += ",extra,cells"
+    handler.s3.objects[("intake", WEB_KEY)] = ("\n".join(lines) + "\n").encode()
+    result = handler.handler(s3_event("intake", WEB_KEY), None)
+
+    assert result["checked"][0]["status"] == "unreadable"
+    report = json.loads(handler.s3.objects[("intake", WEB_REPORT)])
+    assert report["status"] == "unreadable" and "ParserError" in report["reason"]
+    assert ("intake", WEB_KEY) not in handler.s3.objects

@@ -136,12 +136,23 @@ def test_excluded_stay(tmp_path):
     [stay(had_complication="Yes", complication="Infection", during_index_stay="No", readmit_provider_id="101234")],
     [stay(had_complication="Yes", complication="Infection", during_index_stay="No",
           complication_admit_date="03/20/2020", readmit_same_hospital="Yes", readmit_provider_id="101234")],
-    # A procedure count outside 0, 1 or 2
+    # Values load() couldn't read: a procedure count outside 0, 1 or 2, a Yes/No that's neither, a date
     [stay(tka=3)],
+    [stay(excluded="Unknown")],
+    [stay(had_complication="Yes", complication="Infection", during_index_stay="No",
+          complication_admit_date="sometime in March")],
 ], ids=lambda rows: str(len(rows)))
 def test_records_it_cant_write_exactly_are_refused(tmp_path, rows):
     with pytest.raises(fx.FhirWriteError):
         write(tmp_path, rows)
+
+
+def test_a_procedure_count_outside_0_to_2_is_refused_in_a_frame_not_from_load(tmp_path):
+    frame = records(tmp_path, [stay()])
+    frame.loc[0, "n_tka"] = 3
+    frame.attrs["unreadable"] = {}
+    with pytest.raises(fx.FhirWriteError, match="other than 0, 1 or 2"):
+        fx.to_resources(frame)
 
 
 def test_refusals_never_quote_a_value(tmp_path):

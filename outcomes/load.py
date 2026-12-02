@@ -5,9 +5,11 @@ whose header row may not be the first row and whose headers may contain
 line breaks.
 """
 
+import zipfile
 from pathlib import Path
 
 import pandas as pd
+from openpyxl.utils.exceptions import InvalidFileException
 
 from .schema import COLUMNS, COUNT_COLUMNS, DATE_COLUMNS, YES_NO_COLUMNS, match_headers
 
@@ -26,14 +28,29 @@ def _find_header_row(raw):
 
 
 def _read_raw(path, sheet=None):
+    """Every sheet's cells as text. A file that can't be parsed raises DataFormatError.
+
+    The parser's own message is dropped: it can quote a line of the file, and this message
+    reaches reports and logs (the data-check Lambda). Only the error's type is kept.
+    """
     path = Path(path)
-    if path.suffix.lower() == ".csv":
-        return {"csv": pd.read_csv(path, header=None, dtype=object, keep_default_na=False)}
-    if path.suffix.lower() in (".xlsx", ".xlsm", ".xls"):
+    suffix = path.suffix.lower()
+    if suffix not in (".csv", ".xlsx", ".xlsm", ".xls"):
+        raise DataFormatError(f"Unsupported file type: {path.suffix} (use .csv or .xlsx)")
+    try:
+        if suffix == ".csv":
+            return {"csv": pd.read_csv(path, header=None, dtype=object, keep_default_na=False)}
         return pd.read_excel(path, sheet_name=sheet if sheet is not None else None, header=None, dtype=object,
                              engine="openpyxl")
-    raise DataFormatError(f"Unsupported file type: {path.suffix} (use .csv or .xlsx)")
-
+    except (FileNotFoundError, PermissionError, IsADirectoryError):
+        raise
+    except (ValueError, OSError, zipfile.BadZipFile, InvalidFileException) as err:
+        # ValueError covers pandas' ParserError and EmptyDataError, and UnicodeDecodeError
+        if sheet is not None and str(err).startswith("Worksheet named"):
+            raise DataFormatError(f"The workbook has no sheet named {sheet!r}") from None
+        kind = "CSV" if suffix == ".csv" else "Excel"
+        raise DataFormatError(f"The file couldn't be read as {kind} ({type(err).__name__}); check that "
+                              "every row has the same columns and the file isn't damaged") from None
 
 YES = {"yes", "y", "true", "1", "1.0"}
 NO = {"no", "n", "false", "0", "0.0"}
@@ -66,6 +83,25 @@ def _dates(series):
             parsed[todo] = pd.to_datetime(series[todo], format=fmt, errors="coerce")
     filled = series.notna() & (series.astype("string").str.strip() != "")
     return parsed, int((filled & parsed.isna()).sum())
+
+
+COUNTS = (0, 1, 2)   # the export's headers say "(0, 1, or 2)": one or both sides
+
+
+def _count(series):
+    """(procedure counts, how many filled values weren't 0, 1 or 2).
+
+    Blank means 0 (no procedure of that kind). Anything else that isn't a whole 0, 1 or 2 is
+    counted rather than guessed: "One" used to read as 0, "1.7" as 1 and -1 as no procedure, so a
+    stay could quietly lose its hip or knee replacement. Unreadable values load as 0 and
+    quality.run_checks() reports them as errors, so a build stops before using them.
+    """
+    text = series.astype("string").str.strip()
+    blank = text.isna() | (text == "")
+    numbers = pd.to_numeric(text.where(~blank), errors="coerce")
+    valid = numbers.isin(COUNTS)
+    counts = numbers.where(valid, 0).fillna(0).astype(int)
+    return counts, int((~blank & ~valid).sum())
 
 
 def _table(path, sheet=None):
@@ -109,8 +145,8 @@ def load_raw(path, sheet=None):
 def load(path, sheet=None):
     """Load and clean a discharge file. Returns one row per complication record.
 
-    `attrs["unreadable"]` counts, per column, the filled values that couldn't be read as a date or
-    a Yes/No; quality.run_checks() reports them as errors.
+    `attrs["unreadable"]` counts, per column, the filled values that couldn't be read as a date,
+    a Yes/No or a procedure count of 0, 1 or 2; quality.run_checks() reports them as errors.
     """
     df = _table(path, sheet)
     df = df[[c for c in df.columns if c in COLUMNS]]
@@ -124,7 +160,7 @@ def load(path, sheet=None):
     for col in YES_NO_COLUMNS:
         df[col], unreadable[col] = _yes_no(df[col], required=COLUMNS[col][1])
     for col in COUNT_COLUMNS:
-        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0).astype(int)
+        df[col], unreadable[col] = _count(df[col])
     for col in ("hospital", "complication", "inclusion_exclusion", "measure"):
         df[col] = df[col].astype("string").str.strip()
 

@@ -11,7 +11,7 @@ The dashboard reads one discharge-level CSV. This adds a second input: the same 
 Each rule removes a way the two inputs could quietly disagree.
 
 1. **One shared measure path.** `outcomes/fhir.py` produces the same per-record table `load()` produces, with the same columns and types. `build_stays`, the quality checks and every measure run on it unchanged. There's no second implementation of any measure to drift from the first.
-2. **Lossless both ways, or refuse.** Every CSV column has exactly one place in FHIR, and the writer refuses a record it can't represent exactly (for example, a "same hospital" readmission that names another provider). The main test runs CSV → FHIR → records and compares the result with `load()` on the CSV.
+2. **Lossless both ways, or refuse.** Every CSV column has exactly one place in FHIR, and the writer refuses a record it can't represent exactly (for example, a "same hospital" readmission that names another provider), and any file holding a value the loader couldn't read. The main test runs CSV → FHIR → records and compares the result with `load()` on the CSV.
 3. **Nothing invented.** If the source doesn't say it, the FHIR doesn't either. No laterality, no sex, no diagnosis codes the data doesn't have, no names. Where a profile requires an element the data lacks, it gets FHIR's standard "unknown" or data-absent value, not a made-up one.
 4. **Links are stated, not inferred.** Which stay a complication belongs to is written into each resource. The reader never pairs a complication with a stay by matching patients or dates.
 5. **Measure logic stays out of the data.** The complication windows (7, 30 and 90 days) come from the source file's complication records, as they do today. The FHIR doesn't encode them, and the reader doesn't re-derive them from dates.
@@ -115,7 +115,7 @@ The guard uses Python's standard library only, reads line by line with a 64 KB l
 - **The dashboard is the same from either input,** for every hospital × procedure × population view: every count and label exactly, and every decimal to within one part in a trillion. The last digits can differ because the rows come back in another order, and adding floating-point numbers in another order rounds differently. In the same row order the two are identical to the last digit, and the test checks that too.
 - **The quality checks find the same things** from either input.
 - **A server-style export reads the same:** each resource type split across several files with other names, in another order, with `meta.versionId` and `lastUpdated` added.
-- **Every refusal has a made-up case** (62 of them across the writer and the reader), and one patient with two stays counts as two surgeries.
+- **Every refusal has a made-up case** (65 of them across the writer and the reader), and one patient with two stays counts as two surgeries.
 
 ## Where FHIR data would live
 

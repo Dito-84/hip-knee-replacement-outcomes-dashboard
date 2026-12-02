@@ -326,6 +326,8 @@ function renderResult(r) {
       box.append(el("p", `${d.alerts.length} column(s) need a look:`), ul);
     } else if (d.status === "ok") {
       box.append(el("p", `No alerts (${d.logged} smaller change(s) logged).`));
+    } else if (d.status === "error") {
+      box.append(el("p", "The drift check couldn't run on this file. The quality checks above still apply."));
     } else {
       box.append(el("p", "Drift check skipped."));
     }

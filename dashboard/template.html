@@ -108,8 +108,8 @@
     <div class="card wide">
       <h2>Volume and complication rate by year</h2>
       <p class="note">Bars: surgeries (left axis). Line: share with a complication (right axis); shaded band: 95% confidence
-        interval for each year. Overlapping bands mean the change could easily be chance. 2020 volume reflects the
-        COVID-19 pause in elective surgery, which began in March 2020; fewer surgeries also mean a wider band that year.</p>
+        interval for each year. Overlapping bands mean the change could easily be chance.<span id="covid-note" hidden> 2020 volume
+        reflects the COVID-19 pause in elective surgery, which began in March 2020; fewer surgeries also mean a wider band that year.</span></p>
       <div class="chart" id="c-year"></div>
     </div>
     <div class="card">
@@ -225,6 +225,11 @@ function banner() {
     (DATA.suppressed_under ? ` Counts of 1 to ${DATA.suppressed_under - 1}, and figures computed from them, are hidden (shown as –).` : "");
 }
 
+// The COVID-19 note only makes sense when the data has 2020 admissions in it
+function covidNote() {
+  document.getElementById("covid-note").hidden = !DATA.views["All|All|all"].by_year.year.includes(2020);
+}
+
 function buildFilters() {
   for (const [key, opts] of Object.entries(OPTIONS)) {
     const box = document.getElementById("f-" + key);
@@ -330,9 +335,15 @@ function render() {
 
   const hs = hospitals.filter(h => h.stays > 0);
   const fn = DATA.views[`__funnel__|${state.procedure}|${state.population}`];
-  const limitAt = (key, n) => { let i = 0; while (i + 1 < fn.n.length && fn.n[i + 1] <= n) i++; return fn[key][i]; };
+  // The limit at the largest grid point not above n; null below the grid, so a hospital is never judged by
+  // the narrower limits of a bigger one
+  const limitAt = (key, n) => {
+    if (!fn.n.length || n < fn.n[0]) return null;
+    let i = 0; while (i + 1 < fn.n.length && fn.n[i + 1] <= n) i++; return fn[key][i];
+  };
   const funnelStatus = h => {
     if (h.complication_rate == null || fn.rate == null) return "not shown";
+    if (limitAt("high_99.8", h.stays) == null) return "too few surgeries to judge";
     if (h.complication_rate > limitAt("high_99.8", h.stays)) return "above the 99.8% limit";
     if (h.complication_rate < limitAt("low_99.8", h.stays)) return "below the 99.8% limit";
     if (h.complication_rate > limitAt("high_95", h.stays)) return "above the 95% limit";
@@ -358,7 +369,7 @@ function render() {
       hovertemplate: "%{text}: %{y:.1%} (%{customdata[0]} of %{x:,})<br>%{customdata[1]}<extra></extra>" },
   ], layout({ margin: { l: 48, r: 24, t: 16, b: 56 }, showlegend: true, legend: { orientation: "h", y: -0.22 },
               xaxis: { type: "log", title: { text: "Surgeries (log scale)", font: { size: 12 } }, gridcolor: css("--line"), zeroline: false,
-                       tickvals: [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], ticktext: ["10", "20", "50", "100", "200", "500", "1,000", "2,000", "5,000", "10,000"] },
+                       tickvals: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000], ticktext: ["1", "2", "5", "10", "20", "50", "100", "200", "500", "1,000", "2,000", "5,000", "10,000"] },
               yaxis: { tickformat: ".0%", range: [0, yTop || 0.1], gridcolor: css("--line"), zeroline: false } }), CONFIG);
   describe("c-hospital", `Funnel plot. All hospitals combined: ${pct(fn.rate)}. ` +
     hs.map(h => `${h.hospital}: ${num(h.stays)} surgeries, ${pct(h.complication_rate)}, ${funnelStatus(h)}`).join("; ") + ".");
@@ -449,6 +460,7 @@ function render() {
 }
 
 banner();
+covidNote();
 buildFilters();
 render();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);

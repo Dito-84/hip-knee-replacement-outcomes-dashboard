@@ -324,8 +324,10 @@ def funnel(stays, procedure="All", population="all", points=80):
     p0 = _rate(complications, n_total)
     sizes = s.groupby("hospital").size()
     smallest, largest = (int(sizes.min()), int(sizes.max())) if n_total else (0, 0)
-    # From a fifth of the smallest hospital to a quarter beyond the largest, so the hospitals fill the plot
-    bottom = max(10, smallest // 5)
+    # From a fifth of the smallest hospital to a quarter beyond the largest, so the hospitals fill the plot.
+    # Never above the smallest hospital: the page judges each hospital against the limits at its own
+    # number of surgeries, and a grid starting at 10 judged a 6-surgery hospital by the narrower limits for 10.
+    bottom = min(max(10, smallest // 5), max(1, smallest))
     top = max(bottom * 5, int(largest * 1.25))
     grid = sorted({round(x) for x in np.geomspace(bottom, top, points)})
     out = {"stays": n_total, "complications": complications, "rate": p0, "n": grid}

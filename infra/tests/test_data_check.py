@@ -385,10 +385,10 @@ def test_excel_files_are_rejected_and_deleted(handler):
 
 
 def test_an_unexpected_error_reports_and_logs_its_type_only(handler, tmp_path, monkeypatch, capsys):
-    secret = "07/04/1952 Hospital B"   # an exception message that quotes values from the file
+    private_value = "07/04/1952 Hospital B"   # an exception message that quotes values from the file
 
     def boom(_records):
-        raise ValueError(secret)
+        raise ValueError(private_value)
     monkeypatch.setattr(handler, "run_checks", boom)
     handler.s3.objects[("intake", WEB_KEY)] = small_batch(tmp_path)
 
@@ -400,7 +400,7 @@ def test_an_unexpected_error_reports_and_logs_its_type_only(handler, tmp_path, m
     assert report["status"] == "error" and report["reason"] == "check failed (ValueError)"
     assert ("intake", WEB_KEY) not in handler.s3.objects        # deleted even though the check crashed
     logged = capsys.readouterr().out
-    assert secret not in logged and secret not in json.dumps(report) and "1952" not in logged
+    assert private_value not in logged and private_value not in json.dumps(report) and "1952" not in logged
 
     # Lambda's retry then finds nothing to do, and keeps the error report
     result = handler.handler(s3_event("intake", WEB_KEY), None)

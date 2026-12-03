@@ -26,3 +26,45 @@ fhir-out/
 fhir-sample/
 fhir-results.json
 validator_cli.jar
+
+# Raw exports: a real file would most likely arrive as CSV/TSV, so only the
+# synthetic dataset may be committed (check_no_real_data.py enforces this too)
+*.csv
+*.tsv
+!data/synthetic_discharges.csv
+*.zip
+*.db
+*.sqlite
+*.sqlite3
+*.ipynb
+
+# Screen recordings (the demo video is linked, not committed)
+*.mov
+*.mp4
+
+# Secrets and credentials: never committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+.aws/
+credentials
+credentials.json
+service-account*.json
+.npmrc
+.pypirc
+.netrc
+
+# Infrastructure state and local context (can hold account IDs and secrets)
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+cdk.context.json

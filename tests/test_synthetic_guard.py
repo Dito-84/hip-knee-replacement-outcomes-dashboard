@@ -70,10 +70,10 @@ def test_binary_or_non_utf8_files_are_refused(tmp_path):
 
 
 def test_reasons_never_contain_values_from_the_file(tmp_path):
-    secret = "Real Memorial Hospital"
-    path = write(tmp_path, f"Hospital,Synthetic Marker\n{secret},{M}\n")
+    private_value = "Real Memorial Hospital"
+    path = write(tmp_path, f"Hospital,Synthetic Marker\n{private_value},{M}\n")
     reason = guard.check(path)
-    assert reason and secret not in reason and "Real" not in reason
+    assert reason and private_value not in reason and "Real" not in reason
 
 
 # --- FHIR NDJSON (docs/fhir-design.md) ---------------------------------------------------------
@@ -190,10 +190,10 @@ def test_the_csv_guard_still_refuses_ndjson(tmp_path):
 
 
 def test_ndjson_reasons_never_contain_values_from_the_file(tmp_path):
-    secret = "Real Memorial Hospital"
+    private_value = "Real Memorial Hospital"
     reasons = [
-        guard.check_ndjson(ndjson(tmp_path, [resource("Organization", name=secret)])),
-        guard.check_ndjson(ndjson(tmp_path, [resource("Patient", name=[{"family": secret}])])),
-        guard.check_ndjson_lines([f'{{"resourceType": "{secret}"']),
+        guard.check_ndjson(ndjson(tmp_path, [resource("Organization", name=private_value)])),
+        guard.check_ndjson(ndjson(tmp_path, [resource("Patient", name=[{"family": private_value}])])),
+        guard.check_ndjson_lines([f'{{"resourceType": "{private_value}"']),
     ]
-    assert all(r and secret not in r and "Real" not in r for r in reasons)
+    assert all(r and private_value not in r and "Real" not in r for r in reasons)

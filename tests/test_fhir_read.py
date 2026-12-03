@@ -290,10 +290,10 @@ def test_anything_it_cant_map_exactly_is_refused(resources):
 
 
 def test_refusals_never_quote_a_value():
-    secret = "Real Memorial Hospital"
+    private_value = "Real Memorial Hospital"
     with pytest.raises(fhir.FhirReadError) as err:
-        fhir.from_resources(changed(base(), "h", name=secret))
-    assert secret not in str(err.value) and "Real" not in str(err.value)
+        fhir.from_resources(changed(base(), "h", name=private_value))
+    assert private_value not in str(err.value) and "Real" not in str(err.value)
 
 
 @pytest.mark.parametrize("manifest, files", [

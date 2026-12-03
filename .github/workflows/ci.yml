@@ -42,6 +42,23 @@ jobs:
       - name: Check the CDN script matches its integrity hash
         run: python scripts/check_cdn_integrity.py
 
+  secrets:
+    # Fails if a new credential-like string appears in any tracked file.
+    # Known false positives (hashes, made-up test strings) carry a `pragma: allowlist secret` comment.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install detect-secrets (pinned, hash-checked)
+        run: pip install --require-hashes -r requirements-secrets.txt
+
+      - name: Scan tracked files for secrets
+        run: git ls-files -z -- . ':!infra/package-lock.json' | xargs -0 detect-secrets-hook --baseline .secrets.baseline
+
   infra:
     # AWS hosting (infra/): template security checks, data-check Lambda tests, and a full CDK synth.
     # Needs no AWS account: nothing is deployed here.
@@ -100,7 +117,7 @@ jobs:
     env:
       VALIDATOR_VERSION: "7.0.8"
       # SHA-256 of validator_cli.jar for that release (pinned from the first download over TLS, December 1, 2026)
-      VALIDATOR_SHA256: "c7c901a978bf9edc8511ffc957cdfa64bda72c500c6461cfe97a254d97759407"
+      VALIDATOR_SHA256: "c7c901a978bf9edc8511ffc957cdfa64bda72c500c6461cfe97a254d97759407"  # pragma: allowlist secret (checksum)
       US_CORE: "hl7.fhir.us.core#9.0.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

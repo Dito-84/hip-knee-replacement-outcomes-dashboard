@@ -57,4 +57,5 @@ def test_sri_hash_matches_the_standard_encoding():
     sys.path.insert(0, str(ROOT / "scripts"))
     from check_cdn_integrity import sri_hash
     # SHA-384 of empty input, base64-encoded, as in the SRI spec examples
-    assert sri_hash(b"") == "sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb"
+    expected = "sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb"  # pragma: allowlist secret
+    assert sri_hash(b"") == expected

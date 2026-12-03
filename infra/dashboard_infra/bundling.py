@@ -1,7 +1,7 @@
 """Package the data-check Lambda: handler + the repo's outcomes/ package + pandas, SciPy, dstoolkit.
 
 pandas, NumPy and SciPy are compiled libraries, so the wheels must match Lambda
-(Linux, ARM64, Python 3.14), not the computer running `cdk deploy`. pip can
+(Linux, ARM64, Python 3.15), not the computer running `cdk deploy`. pip can
 download wheels for another platform, so this works on a Mac without Docker.
 Bundling always runs locally; there is no Docker fallback, so a pip failure
 stops the deploy with pip's own error message.
@@ -27,9 +27,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 HANDLER_DIR = REPO_ROOT / "infra" / "lambda" / "data_check"
 OUTCOMES_DIR = REPO_ROOT / "outcomes"
 
-RUNTIME = lambda_.Runtime.PYTHON_3_14
+RUNTIME = lambda_.Runtime.PYTHON_3_15
 ARCHITECTURE = lambda_.Architecture.ARM_64
-PYTHON_VERSION = "3.14"
+PYTHON_VERSION = "3.15"
 PLATFORMS = ["manylinux_2_28_aarch64", "manylinux_2_17_aarch64", "manylinux2014_aarch64"]
 
 # Test suites and caches that ship inside the wheels but are never used at runtime

@@ -166,7 +166,7 @@ def test_existing_oidc_provider_can_be_reused():
 def test_data_check_function_settings(template):
     template.has_resource_properties("AWS::Lambda::Function", {
         "Handler": "handler.handler",
-        "Runtime": "python3.14",
+        "Runtime": "python3.15",
         "Architectures": ["arm64"],
         "MemorySize": 1024,
         "Timeout": 120,

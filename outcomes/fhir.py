@@ -67,8 +67,20 @@ def _ref(value, kind, what):
     return ref[len(prefix):]
 
 
+def _list(obj, key):
+    """obj[key] as a list: missing means empty, and anything else that isn't a list is refused.
+
+    Without this, a field like `"extension": 5` raised a bare TypeError instead of the reader's own
+    refusal (found by a mutation fuzz, December 3, 2026).
+    """
+    value = obj.get(key, []) if isinstance(obj, dict) else []
+    if not isinstance(value, list):
+        raise FhirReadError(f"a {key} that isn't a list")
+    return value
+
+
 def _extension(resource, url, value_key, required=True):
-    found = [e for e in resource.get("extension", []) if isinstance(e, dict) and e.get("url") == url]
+    found = [e for e in _list(resource, "extension") if isinstance(e, dict) and e.get("url") == url]
     if len(found) > 1:
         raise FhirReadError("a repeated extension")
     if not found:
@@ -87,7 +99,7 @@ def _boolean(value):
 
 
 def _code(concept, system, what):
-    codings = concept.get("coding", []) if isinstance(concept, dict) else []
+    codings = _list(concept, "coding")
     codes = [c.get("code") for c in codings if isinstance(c, dict) and c.get("system") == system]
     if len(codes) != 1:
         raise FhirReadError(f"{what} without exactly one code from the expected system")
@@ -111,7 +123,7 @@ def _index_by_type(resources):
 
 
 def _encounter_kind(encounter):
-    kinds = [_code(t, ENCOUNTER_TYPE_SYSTEM, "an Encounter type") for t in encounter.get("type", [])]
+    kinds = [_code(t, ENCOUNTER_TYPE_SYSTEM, "an Encounter type") for t in _list(encounter, "type")]
     if len(kinds) != 1 or kinds[0] not in (INDEX_STAY, READMISSION):
         raise FhirReadError("an Encounter that isn't exactly one of index stay or complication readmission")
     return kinds[0]

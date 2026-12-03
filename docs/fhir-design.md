@@ -115,7 +115,7 @@ The guard uses Python's standard library only, reads line by line with a 64 KB l
 - **The dashboard is the same from either input,** for every hospital × procedure × population view: every count and label exactly, and every decimal to within one part in a trillion. The last digits can differ because the rows come back in another order, and adding floating-point numbers in another order rounds differently. In the same row order the two are identical to the last digit, and the test checks that too.
 - **The quality checks find the same things** from either input.
 - **A server-style export reads the same:** each resource type split across several files with other names, in another order, with `meta.versionId` and `lastUpdated` added.
-- **Every refusal has a made-up case** (65 of them across the writer and the reader), and one patient with two stays counts as two surgeries.
+- **Every refusal has a made-up case** (68 of them across the writer and the reader), and one patient with two stays counts as two surgeries.
 
 ## Where FHIR data would live
 

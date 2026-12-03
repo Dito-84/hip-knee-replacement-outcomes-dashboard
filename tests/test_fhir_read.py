@@ -279,6 +279,10 @@ def changed(resources, rid, **fields):
               condition("c1", "p", "e1", where="r1")],
     changed(base(), "p", deceasedBoolean=True) + [condition("c1", "p", "e1", code="death",
                                                              onsetDateTime="2020-03-10")],
+    # A list field that isn't a list (each raised a bare TypeError until December 3, 2026)
+    changed(base(), "e1", type=5),
+    changed(base(), "e1", extension=None),
+    changed(base(), "e1", type=[{"coding": True}]),
 ])
 def test_anything_it_cant_map_exactly_is_refused(resources):
     with pytest.raises(fhir.FhirReadError):

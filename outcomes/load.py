@@ -68,20 +68,30 @@ def _yes_no(series, required=False):
     return text.isin(YES), int((~text.isin(allowed)).sum())
 
 
-# Dates in the export are US month/day/year text in a CSV, or real dates in Excel. ISO dates
-# (2020-03-10) are unambiguous, so they're read too. Anything else is counted, not guessed:
-# pandas would otherwise infer one format from the first value and blank out the rest.
-DATE_FORMATS = ("%m/%d/%Y", "ISO8601")
+# Dates in the export are US month/day/year text in a CSV, or real dates in Excel (which arrive
+# as "2020-03-10 00:00:00"). Full ISO dates (2020-03-10) are unambiguous, so they're read too.
+# Anything else is counted, not guessed: pandas would otherwise infer one format from the first
+# value and blank out the rest. Each format must match the whole value first, because pandas'
+# ISO 8601 mode also accepts partial dates ("2020" became January 1, "2020-03" March 1) and
+# signed years ("-1" crashed the load); both were found by a mutation fuzz, December 3, 2026.
+DATE_FORMATS = (
+    (r"\d{1,2}/\d{1,2}/(\d{4})", "%m/%d/%Y"),
+    (r"(\d{4})-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?", "ISO8601"),
+)
+# Outside these years a date is a typo, not a date of birth or a stay (and pandas can't hold year 1 or 9999)
+YEARS = (1900, 2099)
 
 
 def _dates(series):
-    """(dates, how many filled values couldn't be read as a date)."""
+    """(dates, how many filled values couldn't be read as a date). A time of day is dropped."""
+    text = series.astype("string").str.strip()
     parsed = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns]")
-    for fmt in DATE_FORMATS:
-        todo = parsed.isna()
+    for pattern, fmt in DATE_FORMATS:
+        year = pd.to_numeric(text.str.extract(f"^{pattern}$", expand=False), errors="coerce")
+        todo = parsed.isna() & year.between(*YEARS)
         if todo.any():
-            parsed[todo] = pd.to_datetime(series[todo], format=fmt, errors="coerce")
-    filled = series.notna() & (series.astype("string").str.strip() != "")
+            parsed[todo] = pd.to_datetime(text[todo], format=fmt, errors="coerce").dt.normalize()
+    filled = text.notna() & (text != "")
     return parsed, int((filled & parsed.isna()).sum())
 
 

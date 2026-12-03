@@ -3,6 +3,7 @@
 Each test is a small made-up file where the right answer is known.
 """
 
+import pandas as pd
 import pytest
 
 from helpers import make_records, stay
@@ -45,6 +46,34 @@ def test_a_date_that_cant_be_read_is_an_error_not_a_blank(tmp_path):
     assert found.severity == "error" and found.count == 2
     assert "Admit Date for Complication" in found.message
     assert "March" not in found.message and "03/40" not in found.message   # counts only, never a value
+
+
+@pytest.mark.parametrize("value", [
+    "2020",          # pandas' ISO 8601 mode read this as January 1, 2020
+    "2020-03",       # ... and this as March 1
+    "20200310",      # basic ISO: not a format the export uses
+    "2020-W11",
+    "-1",            # read as year -1, then crashed the load
+    "0001-03-10",    # out of pandas' range: crashed the load
+    "03/10/0001",
+    "12/31/9999",
+    "03/10/1899",    # outside 1900-2099: a typo, not a date of birth or a stay
+])
+def test_partial_and_impossible_dates_are_counted_not_guessed(tmp_path, value):
+    records = write(tmp_path, [readmitted("01/01/1950", "03/10/2020"), readmitted("02/02/1950", value)])
+    assert records.attrs["unreadable"] == {"complication_admit_date": 1}
+    assert records["complication_admit_date"].isna().sum() == 1
+    assert checks(records)["unreadable date"].severity == "error"
+
+
+def test_a_time_of_day_is_dropped_not_counted(tmp_path):
+    """Excel dates arrive as '2020-03-10 00:00:00'; a time on any date is dropped, so day counts don't shift."""
+    records = write(tmp_path, [readmitted("01/01/1950", "2020-03-10 00:00:00"),
+                               readmitted("02/02/1950", "2020-03-10T23:30")])
+    assert records.attrs["unreadable"] == {}
+    assert (records["complication_admit_date"] == pd.Timestamp("2020-03-10")).all()
+    stays, _ = build_stays(records)
+    assert kpis(filter_stays(stays), "all")["readmit30"] == 2
 
 
 def test_blank_optional_dates_are_fine(tmp_path):

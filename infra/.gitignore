@@ -1,2 +1,5 @@
 cdk.out/
 node_modules/
+
+# CDK context lookups cache the AWS account ID; this app does no lookups, so keep it out of the public repo
+cdk.context.json

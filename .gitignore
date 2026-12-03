@@ -26,3 +26,32 @@ fhir-out/
 fhir-sample/
 fhir-results.json
 validator_cli.jar
+
+# Secrets and local credentials: never commit (security audit, Dec 2026)
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.aws/
+credentials
+credentials.json
+service-account*.json
+.pypirc
+.netrc
+# Terraform state and variables can hold secrets in plain text
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+.terraform/
+crash.log

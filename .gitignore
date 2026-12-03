@@ -55,3 +55,18 @@ service-account*.json
 *.tfvars.json
 .terraform/
 crash.log
+
+# Raw exports: a real file would most likely arrive as CSV/TSV, so only the
+# synthetic dataset may be committed (scripts/check_no_real_data.py checks this too)
+*.csv
+*.tsv
+!data/synthetic_discharges.csv
+*.zip
+*.db
+*.sqlite
+*.sqlite3
+*.ipynb
+
+# Screen recordings (the demo video is linked, not committed)
+*.mov
+*.mp4

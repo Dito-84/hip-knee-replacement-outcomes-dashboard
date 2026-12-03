@@ -3,7 +3,7 @@
 # Dependabot proposes updates monthly. Keep numpy/pandas in step with infra/lambda/data_check/requirements.txt.
 et-xmlfile==2.0.0
     # via openpyxl
-numpy==2.5.4
+numpy==2.5.5
     # via
     #   hip-knee-outcomes (pyproject.toml)
     #   pandas

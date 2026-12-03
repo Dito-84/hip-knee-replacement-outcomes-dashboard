@@ -1,18 +1,18 @@
 # requirements.txt plus the test and lint tools. Generated from pyproject.toml:
 #   uv pip compile pyproject.toml --extra dev --python-version 3.12 -o requirements-dev.txt
-coverage==7.17.2
+coverage==7.18.0
     # via pytest-cov
 et-xmlfile==2.0.0
     # via openpyxl
 iniconfig==2.3.1
     # via pytest
-numpy==2.5.4
+numpy==2.5.5
     # via
     #   hip-knee-outcomes (pyproject.toml)
     #   pandas
 openpyxl==3.1.5
     # via hip-knee-outcomes (pyproject.toml)
-packaging==26.3
+packaging==26.4
     # via pytest
 pandas==3.1.1
     # via hip-knee-outcomes (pyproject.toml)
@@ -32,7 +32,7 @@ python-dateutil==2.9.0.post0
     # via
     #   hip-knee-outcomes (pyproject.toml)
     #   pandas
-ruff==0.17.4
+ruff==0.17.6
     # via hip-knee-outcomes (pyproject.toml)
 six==1.17.0
     # via python-dateutil

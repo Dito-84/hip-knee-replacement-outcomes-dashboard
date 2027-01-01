@@ -6,19 +6,19 @@ attrs==26.1.0
     # via
     #   cattrs
     #   jsii
-aws-cdk-asset-awscli-v1==2.2.297
+aws-cdk-asset-awscli-v1==2.2.298
     # via aws-cdk-lib
 aws-cdk-asset-node-proxy-agent-v6==2.1.3
     # via aws-cdk-lib
-aws-cdk-cloud-assembly-schema==55.7.0
+aws-cdk-cloud-assembly-schema==56.4.0
     # via aws-cdk-lib
-aws-cdk-lib==2.278.0
+aws-cdk-lib==2.280.0
     # via
     #   -r infra/requirements.in
     #   cdk-nag
-boto3==1.44.14
+boto3==1.45.9
     # via -r infra/requirements.in
-botocore==1.44.18
+botocore==1.45.11
     # via
     #   boto3
     #   s3transfer
@@ -35,7 +35,7 @@ jmespath==1.1.0
     # via
     #   boto3
     #   botocore
-jsii==1.143.0
+jsii==1.145.0
     # via
     #   aws-cdk-asset-awscli-v1
     #   aws-cdk-asset-node-proxy-agent-v6
